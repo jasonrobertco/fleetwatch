@@ -21,7 +21,9 @@ set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 add_library(sil_core STATIC
-  src/version.cpp)
+  src/version.cpp
+  src/clock.cpp
+  src/scheduler.cpp)
 target_include_directories(sil_core PUBLIC include)
 target_link_libraries(sil_core PRIVATE sil_warnings)
 
@@ -30,7 +32,8 @@ include(GoogleTest)
 
 add_executable(sil_tests
   tests/smoke_test.cpp
-  tests/dbc_test.cpp)
+  tests/dbc_test.cpp
+  tests/scheduler_test.cpp)
 target_compile_definitions(sil_tests PRIVATE SIL_TESTDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/testdata")
 target_link_libraries(sil_tests PRIVATE sil_core sil_warnings GTest::gtest_main)
 gtest_discover_tests(sil_tests DISCOVERY_TIMEOUT 60)

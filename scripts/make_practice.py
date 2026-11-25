@@ -20,6 +20,7 @@ DST = ROOT / "practice" / "fleetwatch"
 EXERCISES = {
     "decode.py": ["decode_ccsds_packet", "split_packets", "decode_can_signal",
                   "can_fd_dlc_to_len", "len_to_can_fd_dlc"],
+    "crc.py": ["crc8_sae_j1850", "crc16_ccitt", "verify_crc8"],
     "ordering.py": ["dedupe", "reorder", "find_sequence_gaps"],
     "limits.py": ["classify", "detect_violations"],
     "reliability.py": ["find_stale_sources", "find_silences", "merge_intervals",

@@ -169,6 +169,28 @@ bytes ─► split_packets ─► decode ─► dedupe ─► reorder ─► seq
 
 ---
 
+## 8. CRC
+
+`crc8_sae_j1850`, `crc16_ccitt`, `verify_crc8` in `crc.py`
+
+**Problem.** Bits flip on a wire. A receiver needs a cheap way to notice a damaged frame before acting on it.
+
+**Approach.** A CRC treats the message as a big binary polynomial and keeps the remainder after dividing by a fixed generator polynomial. The bitwise loop is: xor the next byte into the register, then for each of 8 bits shift left and xor in the polynomial if the top bit fell off. CRC-8/SAE-J1850 (poly 0x1D, init 0xFF, xorout 0xFF) and CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, xorout 0) are checked against the standard value for `b"123456789"` (0x4B and 0x29B1). `verify_crc8` treats the last byte of a frame as the CRC of the rest.
+
+**Edge cases.**
+- Empty input is valid and returns a defined value (`init ^ xorout`). `verify_crc8` on zero bytes raises, because there is no CRC byte to compare.
+- Any single-bit flip is always caught, and so is any burst no longer than the CRC width. Longer corruption slips through with probability about 2^-width, so an 8-bit CRC lets 1 in 256 random corruptions pass.
+- Init 0xFF matters: with init 0 a run of leading zero bytes would not change the CRC, so dropped or added leading zeros would go unnoticed.
+- A CRC is linear and has no secret. It detects accidental corruption, not tampering: an attacker who changes the payload simply recomputes the CRC. Authenticity needs a keyed MAC, which is what SecOC adds (see section 15).
+
+**Where each is used.** CRC-8 J1850 shows up in AUTOSAR E2E profiles (a CRC plus an alive counter in the payload, so a stuck sender or a repeated frame is also caught). CRC-16 CCITT is the frame error control field on CCSDS telemetry frames, which is the same job one layer below the packets decoded in section 1: it lets a receiver resynchronize and discard a damaged frame.
+
+**At scale.** Real implementations use a 256-entry lookup table (one lookup per byte) or hardware CRC units. The table version computes exactly the same function; the bitwise one is kept here because it is readable.
+
+**In one line.** "A CRC detects accidental corruption cheaply, but it has no key, so it says nothing about who sent the message. That's the gap a MAC fills."
+
+---
+
 ## What I'd build next
 
 1. Hysteresis in limits and time-based persistence.

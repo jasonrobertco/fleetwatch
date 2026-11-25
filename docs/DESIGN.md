@@ -12,6 +12,15 @@ bytes ─► split_packets ─► decode ─► dedupe ─► reorder ─► seq
                                                      ingest_run (idempotent) ─► SQLite
 ```
 
+The vehicle-network stages (sections 8-15) sit beside the pipeline, on the other side of the same decode step. They cover the in-vehicle bus rather than the telemetry link:
+
+```
+CAN frame ─► CRC check ─► decode_can_signal ─► BusMonitor / FaultConfinement
+    │
+    └─► ISO-TP reassembly ─► UDS (DTC status, SecurityAccess) ─► firmware update checks
+    └─► SecOC verify (authenticity + freshness) in front of any of the above
+```
+
 ---
 
 ## 1. Decode
@@ -353,6 +362,9 @@ bytes ─► split_packets ─► decode ─► dedupe ─► reorder ─► seq
 ## What I'd build next
 
 1. Hysteresis in limits and time-based persistence.
-2. A small DBC parser feeding `decode_can_signal`.
+2. A small DBC parser feeding `decode_can_signal`, so signals are described by file rather than by arguments.
 3. A FastAPI service exposing `/fleet/summary` and `/units/{id}/health` from the SQLite store.
 4. Replace the in-memory pipeline with a consumer reading from a real socket, so `split_packets` handles real partial reads.
+5. Feed `BusMonitor` and DTC status into the event pipeline so vehicle faults flow through `summarize_events` like telemetry limits do.
+6. ISO-TP sender state machine (obeying flow control) and the CAN FD escape formats.
+7. Asymmetric signatures for firmware manifests, and CMAC-AES for SecOC, once a crypto dependency is acceptable.

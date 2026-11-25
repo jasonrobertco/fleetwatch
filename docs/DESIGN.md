@@ -181,13 +181,33 @@ bytes ─► split_packets ─► decode ─► dedupe ─► reorder ─► seq
 - Empty input is valid and returns a defined value (`init ^ xorout`). `verify_crc8` on zero bytes raises, because there is no CRC byte to compare.
 - Any single-bit flip is always caught, and so is any burst no longer than the CRC width. Longer corruption slips through with probability about 2^-width, so an 8-bit CRC lets 1 in 256 random corruptions pass.
 - Init 0xFF matters: with init 0 a run of leading zero bytes would not change the CRC, so dropped or added leading zeros would go unnoticed.
-- A CRC is linear and has no secret. It detects accidental corruption, not tampering: an attacker who changes the payload simply recomputes the CRC. Authenticity needs a keyed MAC, which is what SecOC adds (see section 15).
+- A CRC is linear and has no secret. It detects accidental corruption, not tampering: an attacker who changes the payload simply recomputes the CRC. Authenticity needs a keyed MAC, which is what SecOC adds (see section 14).
 
 **Where each is used.** CRC-8 J1850 shows up in AUTOSAR E2E profiles (a CRC plus an alive counter in the payload, so a stuck sender or a repeated frame is also caught). CRC-16 CCITT is the frame error control field on CCSDS telemetry frames, which is the same job one layer below the packets decoded in section 1: it lets a receiver resynchronize and discard a damaged frame.
 
 **At scale.** Real implementations use a 256-entry lookup table (one lookup per byte) or hardware CRC units. The table version computes exactly the same function; the bitwise one is kept here because it is readable.
 
 **In one line.** "A CRC detects accidental corruption cheaply, but it has no key, so it says nothing about who sent the message. That's the gap a MAC fills."
+
+---
+
+## 9. Fault confinement
+
+`FaultConfinement` in `can_bus.py`
+
+**Problem.** One broken CAN node that keeps corrupting frames can drown the whole bus in error frames. The protocol needs the faulty node to take itself off the bus without a central referee.
+
+**Approach.** Each node keeps two counters, a transmit error counter (TEC) and a receive error counter (REC). A transmit error adds 8, a receive error adds 1, each good frame subtracts 1 (floor 0). The state is derived from the counters after every event: error-active (both below 128, may send active error flags), error-passive (either at 128 or more, must be quieter), bus-off (TEC above 255, stops transmitting). Every state change is appended to a list as `(step, old, new)`.
+
+**Edge cases.**
+- Boundaries: 16 transmit errors give TEC 128 (passive), 32 give TEC 256 (bus-off). TEC 255 is still passive.
+- Only TEC can cause bus-off. A node that merely hears bad frames (REC) becomes passive and stops there, because it is probably the victim, not the culprit.
+- The spec lets REC fall to anywhere in 119..127 after a good frame once it was above 127. I clamp to 127, which keeps the model deterministic.
+- Bus-off is sticky. Good frames cannot arrive because the node is silent, and any events fed in are ignored (the step index still advances). Recovery needs 128 occurrences of 11 recessive bits, modelled by `observe_recessive_sequences(n)` then `recover()`, which resets both counters to 0.
+
+**At scale.** A fleet monitor cannot read these counters from the bus directly; many ECUs expose them over diagnostics or log the transition. Counting bus-off events per vehicle and per ECU is a strong early-warning signal for a loose connector or failing transceiver. Automatic recovery can mask a real fault, so production stacks usually limit the number of fast restarts.
+
+**In one line.** "Failing to send costs eight times more than failing to hear, so a broken transmitter silences itself before it takes the bus down with it."
 
 ---
 

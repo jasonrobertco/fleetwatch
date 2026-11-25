@@ -23,7 +23,16 @@ FetchContent_MakeAvailable(googletest)
 add_library(sil_core STATIC
   src/version.cpp
   src/clock.cpp
-  src/scheduler.cpp)
+  src/scheduler.cpp
+  src/fault_confinement.cpp
+  src/in_process_bus.cpp
+  src/candump_logger.cpp)
+
+# SocketCAN exists only on Linux; elsewhere the class is simply not built.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_sources(sil_core PRIVATE src/socketcan_bus.cpp)
+  target_compile_definitions(sil_core PUBLIC SIL_HAVE_SOCKETCAN=1)
+endif()
 target_include_directories(sil_core PUBLIC include)
 target_link_libraries(sil_core PRIVATE sil_warnings)
 
@@ -33,7 +42,11 @@ include(GoogleTest)
 add_executable(sil_tests
   tests/smoke_test.cpp
   tests/dbc_test.cpp
-  tests/scheduler_test.cpp)
+  tests/scheduler_test.cpp
+  tests/fault_confinement_test.cpp
+  tests/bus_test.cpp
+  tests/candump_test.cpp
+  tests/socketcan_test.cpp)
 target_compile_definitions(sil_tests PRIVATE SIL_TESTDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/testdata")
 target_link_libraries(sil_tests PRIVATE sil_core sil_warnings GTest::gtest_main)
 gtest_discover_tests(sil_tests DISCOVERY_TIMEOUT 60)

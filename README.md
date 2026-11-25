@@ -43,6 +43,21 @@ Run it again with the same `--db` and the load is a no-op: `inserted 0, skipped 
 | DBC | `parse_dbc`, `decode_message` | How do you describe signals once and share them between a simulator and a checker? |
 | Firmware | `verify_update` | In what order do you check an update before installing it? |
 
+## SIL harness (C++, in progress)
+
+`sil/` is a software-in-the-loop harness: real controller code will run against a simulated plant over a virtual CAN bus, and fleetwatch will check the logged traffic against written requirements. Phase A (this directory so far) is the foundation:
+
+- `sil/messages.dbc` is the single source of truth for signals. `scripts/dbc_codegen.py` generates the C++ pack/unpack code and `fleetwatch/dbc.py` decodes the same file in Python. Golden vectors in `sil/testdata/` are checked from both languages.
+- Clocks and a cyclic-executive scheduler: a simulated clock for bit-identical deterministic runs, a CLOCK_MONOTONIC clock for real-time runs, per-task release-to-start jitter and deadline-miss counts.
+- A virtual CAN bus with bit-time frame lengths, ID arbitration and the same TEC/REC fault confinement as `fleetwatch/can_bus.py`, a `candump -L` logger, and a SocketCAN backend (Linux only).
+
+```
+cd sil
+cmake --preset debug && cmake --build build-debug && ctest --test-dir build-debug --output-on-failure
+```
+
+Needs CMake 3.20+, Ninja and a C++20 compiler; GoogleTest v1.15.2 is fetched at configure time. The `sanitize` preset adds AddressSanitizer and UBSan.
+
 ## Run
 
 Python 3.10+, no dependencies outside the standard library. Tests use pytest.

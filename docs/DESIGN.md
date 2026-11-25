@@ -255,6 +255,31 @@ bytes ─► split_packets ─► decode ─► dedupe ─► reorder ─► seq
 
 ---
 
+## 12. ISO-TP
+
+`IsoTpReassembler`, `build_flow_control`, `segment` in `isotp.py`
+
+**Problem.** A classic CAN frame carries 8 bytes, but a diagnostic response can be kilobytes. ISO-TP splits a message across frames and puts it back together.
+
+**Approach.** The high nibble of the first byte is the frame type. Single frame (0): low nibble is the length 1-7, data follows. First frame (1): 12-bit total length in the low nibble plus the next byte, then 6 data bytes. Consecutive frame (2): low nibble is a sequence number starting at 1 and wrapping 15 to 0, then up to 7 data bytes. Flow control (3): the receiver's reply to a first frame, carrying clear-to-send / wait / overflow, a block size and a minimum gap (STmin). `IsoTpReassembler.feed(frame, ts)` returns the payload when it completes and `None` otherwise. `segment` is the sender side, used for round-trip tests.
+
+**Why flow control exists.** The sender can produce frames faster than a small ECU can consume them, and CAN has no backpressure of its own. The receiver's flow control frame says how many frames to send before pausing (block size) and how fast (STmin). It is the same idea as section 7: the bound has to live where the slow side is.
+
+**Edge cases.**
+- Protocol errors are recorded in `errors`, not raised. One damaged frame on a noisy bus must not stop the stream. Wrong sequence number aborts the message; a consecutive frame with no first frame is ignored and counted; a new SF or FF while reassembling aborts the old message and starts the new one (the sender gave up on the old one); a gap longer than N_Cr (default 1 s) between frames aborts it.
+- The timeout is checked on the next frame that arrives, using event timestamps passed in. There is no timer thread, so behaviour is deterministic and testable. A real stack would also run a timer so a stalled transfer is reported without waiting for traffic.
+- The last frame is padded, so the length in the first frame, not the frame size, decides where the data ends.
+- Sequence numbers wrap after 15 consecutive frames; a message of 112 bytes or more is the first to reach the wrap, which is why a test uses 200 bytes.
+- Flow control frames are ignored by the receiving side of this class; they belong to the sender's state machine, which is not implemented.
+
+**What changes for CAN FD.** Frames carry up to 64 bytes. A single frame longer than 7 bytes uses an escape: the length nibble is 0 and the next byte holds the real length. Likewise a first frame whose 12-bit length is 0 is followed by a 32-bit length, allowing messages over 4095 bytes. Consecutive frames just hold more data per frame. This code does not implement these; a first frame with length 0 is reported as a bad frame.
+
+**At scale.** A gateway reassembles many conversations at once, so state is keyed by (source, target) address pair, with a cap on buffer memory so a bogus first frame announcing 4095 bytes cannot be used to exhaust it.
+
+**In one line.** "Segmentation is simple. The interesting parts are what you do with a half-finished message when the next frame is wrong, late, or a new message, and how the receiver slows the sender down."
+
+---
+
 ## What I'd build next
 
 1. Hysteresis in limits and time-based persistence.

@@ -1,0 +1,3361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fleetwatch architecture</title>
+<!--
+  Open this file directly in a browser. No build step, no network.
+  The block between the GENERATED markers is written by scripts/gen_architecture.py
+  from the code. Hand-written text (layer labels, walkthrough narration, CAN field
+  notes) is in the <script> at the bottom and refers to code as fn:module.name;
+  tests/test_architecture.py fails if the data is stale or a reference is broken.
+-->
+<style>
+/* Layout: sticky tab bar, one view at a time, two-column views collapse to one under 900px. */
+:root {
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --fg: #1a1f26;
+  --muted: #5d6672;
+  --line: #d8dde4;
+  --line-soft: #eaedf1;
+  --accent: #1f5fa8;
+  --accent-soft: #e8eff9;
+  --accent-ink: #173f6d;
+  --tint1: #f0f2f5;
+  --tint2: #e4e8ed;
+  --tint3: #d6dce3;
+  --ok: #2f7d4f;
+  --warn: #9a6410;
+  --bad: #b3322a;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); }
+.wrap { max-width: 1400px; margin: 0 auto; padding-left: 20px; padding-right: 20px; }
+header.top { background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; }
+header.top .wrap { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding-block: 10px; }
+.brand { font-weight: 600; white-space: nowrap; }
+.brand .mono { font-weight: 700; }
+nav.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+nav.tabs button {
+  font: inherit; font-size: 14px; border: 1px solid transparent; background: none; padding: 5px 12px;
+  border-radius: 6px; color: var(--muted); cursor: pointer;
+}
+nav.tabs button:hover { color: var(--fg); background: var(--tint1); }
+nav.tabs button[aria-selected="true"] { color: var(--accent-ink); background: var(--accent-soft); border-color: #c7d7ee; font-weight: 600; }
+button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { padding-block: 24px 80px; }
+h1 { font-size: 22px; line-height: 1.25; margin: 0 0 6px; text-wrap: balance; }
+h2 { font-size: 18px; line-height: 1.3; margin: 0 0 8px; text-wrap: balance; }
+h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 6px; font-weight: 600; }
+p { margin: 0 0 10px; }
+.lede { color: var(--muted); margin: 0 0 20px; max-width: 78ch; }
+code, .mono { font-family: var(--mono); font-size: .88em; }
+pre.py { font-family: var(--mono); font-size: 12.5px; line-height: 1.5; background: var(--tint1); border: 1px solid var(--line-soft);
+  border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; white-space: pre-wrap; word-break: break-word; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+a { color: var(--accent); }
+a.ref, a.modlink { font-family: var(--mono); font-size: .86em; color: var(--accent); text-decoration: none; border-bottom: 1px dotted currentColor; cursor: pointer; white-space: nowrap; }
+a.ref:hover, a.modlink:hover { border-bottom-style: solid; }
+a.ref.broken { color: var(--bad); }
+.tag { display: inline-block; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; padding: 0 6px; border-radius: 4px;
+  border: 1px solid var(--line); color: var(--muted); vertical-align: 1px; white-space: nowrap; line-height: 18px; }
+.tag.branch { border-color: var(--accent); color: var(--accent); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 10px 14px; border-radius: 0 6px 6px 0; margin: 0 0 20px; max-width: 90ch; }
+.view[hidden] { display: none !important; }
+ul.plain { margin: 0 0 10px; padding-left: 18px; }
+ul.plain li { margin: 2px 0; }
+
+/* ---------- Layers ---------- */
+.layers { display: flex; flex-direction: column; gap: 14px; }
+.layer { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 0; overflow: hidden; }
+.layer-head { background: var(--tint1); border-right: 1px solid var(--line); padding: 14px 16px; }
+.layer-name { font-weight: 700; font-size: 16px; }
+.layer-q { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.layer-rows { display: flex; flex-direction: column; }
+.lrow { display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1fr); gap: 16px; padding: 11px 16px; border-top: 1px solid var(--line-soft); align-items: baseline; }
+.lrow:first-child { border-top: 0; }
+.lrow .file { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.lrow .fns { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.lrow .q { color: var(--muted); font-size: 14px; }
+.layer-arrow { text-align: center; color: var(--muted); font-size: 12px; margin: -6px 0; }
+
+/* ---------- Code map ---------- */
+.two-col { display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 16px; align-items: start; }
+.map-pane { overflow: hidden; }
+.map-toolbar { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
+.map-toolbar label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.legend { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+.map-scroll { overflow: auto; max-height: calc(100vh - 170px); }
+svg text { font-family: var(--sans); }
+.node { cursor: pointer; }
+.node rect { fill: var(--panel); stroke: var(--line); stroke-width: 1.2; }
+.node.branch rect { stroke: var(--accent); stroke-dasharray: 5 3; }
+.node:hover rect { fill: var(--tint1); }
+.node.sel rect { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; stroke-dasharray: none; }
+.node .nm { font-family: var(--mono); font-size: 13px; font-weight: 600; fill: var(--fg); }
+.node .sub { font-size: 11px; fill: var(--muted); }
+.edge { fill: none; }
+.edge.imp { stroke: #9aa4b1; stroke-width: 1.3; }
+.edge.flow { stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: 6 4; }
+.edge.faded, .elabel.faded { opacity: .12; }
+.elabel rect { fill: var(--panel); }
+.elabel text { font-family: var(--mono); font-size: 10.5px; fill: var(--accent-ink); }
+.grp-label { font-size: 12px; fill: var(--muted); }
+.detail { padding: 16px 18px; position: sticky; top: 64px; max-height: calc(100vh - 84px); overflow: auto; }
+.detail .file-title { font-family: var(--mono); font-size: 17px; font-weight: 700; margin: 0 0 4px; }
+.kv { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 10px; font-size: 13.5px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }
+.sym { border-top: 1px solid var(--line-soft); padding: 8px 0; }
+.sym .sig { font-family: var(--mono); font-size: 12.5px; word-break: break-word; }
+.sym .sig b { color: var(--accent-ink); }
+.sym .doc { font-size: 13.5px; color: var(--muted); margin-top: 2px; }
+.sym .lineno { float: right; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.sym.flash { background: var(--accent-soft); transition: background .8s; }
+.sym .members { margin: 6px 0 0 14px; font-size: 12.5px; }
+.sym .members div { font-family: var(--mono); word-break: break-word; }
+.sym .members .doc { font-family: var(--sans); margin: 0 0 4px; }
+
+/* ---------- Walkthrough ---------- */
+.walk { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; align-items: start; }
+ol.steps { list-style: none; margin: 0; padding: 6px; counter-reset: s; position: sticky; top: 64px; }
+ol.steps li button { all: unset; box-sizing: border-box; display: flex; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+ol.steps li button:hover { background: var(--tint1); }
+ol.steps li button[aria-current="step"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+ol.steps .n { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 18px; padding-top: 2px; }
+.step { padding: 18px 22px; min-width: 0; }
+.step-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.step-nav .count { color: var(--muted); font-size: 13px; margin-right: auto; }
+.btn { font: inherit; font-size: 14px; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; color: var(--fg); }
+.btn:hover { background: var(--tint1); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: var(--accent-ink); }
+.btn:disabled { opacity: .45; cursor: default; }
+.refs { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 10px; }
+.featured { background: var(--accent-soft); border-radius: 6px; padding: 8px 12px; margin: 0 0 10px; }
+.hexrow { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.hexseg { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; min-width: 0; }
+.hexseg .bytes { font-family: var(--mono); font-size: 13px; padding: 6px 8px; background: var(--tint1); white-space: nowrap; }
+.hexseg .what { font-size: 12px; padding: 5px 8px; color: var(--muted); border-top: 1px solid var(--line-soft); }
+.hexseg .what b { color: var(--fg); font-weight: 600; }
+.hexseg .bin { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+table.data { border-collapse: collapse; font-size: 13px; margin: 0 0 10px; }
+table.data th, table.data td { text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid var(--line-soft); }
+table.data th { font-weight: 600; color: var(--muted); font-size: 12px; }
+table.data td { font-family: var(--mono); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+table.data td.text { font-family: var(--sans); font-size: 13px; }
+table.data tr.hl td { background: var(--accent-soft); }
+.scroll-x { overflow-x: auto; }
+.pill { display: inline-block; font-family: var(--sans); font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 9px; line-height: 18px; }
+.pill.ok { background: #e3f1e8; color: var(--ok); }
+.pill.yellow { background: #f7ecd7; color: var(--warn); }
+.pill.red { background: #f6e1df; color: var(--bad); }
+.pill.drop { background: var(--tint2); color: var(--muted); }
+.seqline { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 10px; align-items: center; }
+.seqline .lbl { font-family: var(--mono); font-size: 12.5px; min-width: 76px; }
+.seqline .s { font-family: var(--mono); font-size: 12.5px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+.seqline .s.miss { border-style: dashed; border-color: var(--bad); color: var(--bad); }
+.seqline .s.hl { background: var(--accent-soft); border-color: var(--accent); }
+.cols2 { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); gap: 0 32px; }
+
+/* ---------- CAN frame ---------- */
+.can-controls { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin-bottom: 14px; font-size: 14px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { font: inherit; font-size: 13px; border: 0; background: var(--panel); padding: 5px 12px; cursor: pointer; color: var(--muted); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.strip-scroll { overflow-x: auto; padding-bottom: 6px; margin-bottom: 14px; }
+.strip { display: inline-flex; flex-direction: column; gap: 4px; padding: 12px; }
+.grow { display: flex; }
+.grow .g { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border-bottom: 2px solid var(--line); padding: 0 2px 2px; margin-right: 2px; white-space: nowrap; overflow: hidden; }
+.frow { display: flex; }
+.field { all: unset; display: flex; flex-direction: column; margin-right: 2px; cursor: pointer; border-radius: 4px; }
+.field .fl { font-family: var(--mono); font-size: 10.5px; text-align: center; color: var(--muted); height: 16px; white-space: nowrap; overflow: hidden; }
+.field .cells { display: flex; }
+.field .b, .field .B { font-family: var(--mono); font-size: 11px; display: flex; align-items: center; justify-content: center; height: 30px; border: 1px solid var(--line); margin-left: -1px; background: var(--g, var(--tint1)); }
+.field .b { width: 20px; }
+.field .B { width: 34px; flex-direction: column; height: 30px; line-height: 1.05; }
+.field .B small { font-size: 9px; color: var(--muted); }
+.field:hover .b, .field:hover .B { border-color: #9aa4b1; }
+.field.sel .b, .field.sel .B { background: var(--accent-soft); border-color: var(--accent); }
+.field.sel .fl { color: var(--accent-ink); font-weight: 700; }
+.can-detail { padding: 16px 20px; max-width: 900px; }
+.bytemap { display: flex; flex-wrap: wrap; gap: 0; margin: 4px 0 4px; }
+.bytemap span { font-family: var(--mono); font-size: 11.5px; border: 1px solid var(--line); margin-left: -1px; padding: 3px 6px; background: var(--tint1); min-width: 44px; text-align: center; }
+.bytemap span.k { background: var(--accent-soft); border-color: #b9cde9; }
+.usage { border-top: 1px solid var(--line-soft); padding: 10px 0; }
+
+@media (max-width: 900px) {
+  .two-col, .walk { grid-template-columns: minmax(0, 1fr); }
+  .detail, ol.steps { position: static; max-height: none; }
+  .layer { grid-template-columns: minmax(0, 1fr); }
+  .layer-head { border-right: 0; border-bottom: 1px solid var(--line); }
+  .lrow { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .map-scroll { max-height: none; }
+}
+@media (prefers-reduced-motion: reduce) { .sym.flash { transition: none; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><span class="mono">fleetwatch</span> architecture</div>
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button role="tab" id="tab-layers" data-view="layers">Layers</button>
+      <button role="tab" id="tab-code" data-view="code">Code map</button>
+      <button role="tab" id="tab-walk" data-view="walk">Packet walkthrough</button>
+      <button role="tab" id="tab-can" data-view="can">CAN frame</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="view" id="view-layers" role="tabpanel" aria-labelledby="tab-layers">
+    <h1>Layers</h1>
+    <p class="lede">Read it bottom to top to follow the data: bytes are decoded at the bottom, and fleet-wide answers come out at the top. Click a file or function to open it in the code map.</p>
+    <div class="note" id="sim-note"></div>
+    <div class="layers" id="layer-list"></div>
+  </section>
+
+  <section class="view" id="view-code" role="tabpanel" aria-labelledby="tab-code" hidden>
+    <h1>Code map</h1>
+    <p class="lede">Every module in <code>fleetwatch/</code>. <b>Imports</b> shows which file imports which. <b>Data flow</b> shows what each stage hands to the next, traced through <a class="ref" data-ref="pipeline.run_pipeline">pipeline.run_pipeline</a> and <a class="ref" data-ref="__main__.main">__main__.main</a>. Click a box for its functions, types, design notes and tests.</p>
+    <div class="two-col">
+      <div class="panel map-pane">
+        <div class="map-toolbar">
+          <span class="seg" role="group" aria-label="Arrange by">
+            <button type="button" id="mode-imp" aria-pressed="true">Imports</button>
+            <button type="button" id="mode-flow" aria-pressed="false">Data flow</button>
+          </span>
+          <span class="muted" id="mode-hint"></span>
+          <span class="legend"><svg width="34" height="10" aria-hidden="true"><line x1="0" y1="5" x2="34" y2="5" stroke="#1f5fa8" stroke-width="2" stroke-dasharray="5 3"/></svg>dashed box = only on <code>vehicle-network</code></span>
+        </div>
+        <div class="map-scroll"><svg id="map" role="img" aria-label="Module map"></svg></div>
+      </div>
+      <aside class="panel detail" id="mod-detail" aria-live="polite"></aside>
+    </div>
+  </section>
+
+  <section class="view" id="view-walk" role="tabpanel" aria-labelledby="tab-walk" hidden>
+    <h1>Packet walkthrough</h1>
+    <p class="lede" id="walk-lede"></p>
+    <div class="walk">
+      <ol class="steps panel" id="step-list"></ol>
+      <article class="panel step" id="step"></article>
+    </div>
+  </section>
+
+  <section class="view" id="view-can" role="tabpanel" aria-labelledby="tab-can" hidden>
+    <h1>CAN frame</h1>
+    <p class="lede">One data frame as it goes on the wire, bit by bit. Click a field to see what it does and which function reads it. Fields that only the CAN controller hardware handles say so. Stuff bits (inserted after five identical bits) are added by the controller and not drawn.</p>
+    <div class="can-controls">
+      <span class="seg" role="group" aria-label="Frame format">
+        <button type="button" id="fmt-classic" aria-pressed="true">Classic CAN</button>
+        <button type="button" id="fmt-fd" aria-pressed="false">CAN FD</button>
+      </span>
+      <label>DLC <select id="dlc"></select></label>
+      <span class="muted small">Example ID <code>0x123</code>. CRC bits are left blank because the controller computes them.</span>
+    </div>
+    <div class="panel strip-scroll"><div class="strip" id="strip"></div></div>
+    <div class="panel can-detail" id="field-detail"></div>
+  </section>
+</main>
+
+<!-- BEGIN GENERATED: arch-data -->
+<script type="application/json" id="arch-data">
+{
+ "modules": {
+  "__main__": {
+   "file": "fleetwatch/__main__.py",
+   "doc": "python -m fleetwatch --units 20 --minutes 30 --seed 7 --db fleet.db",
+   "imports": {
+    "pipeline": [
+     "format_report",
+     "run_pipeline"
+    ],
+    "sim": [
+     "simulate_fleet"
+    ],
+    "store": [
+     "connect"
+    ]
+   },
+   "stdlib": [
+    "argparse"
+   ],
+   "symbols": [
+    {
+     "name": "main",
+     "kind": "function",
+     "signature": "() -> None",
+     "doc": "",
+     "line": 11
+    }
+   ],
+   "constants": [],
+   "design": [],
+   "tests": [],
+   "lines": 26
+  },
+  "aggregate": {
+   "file": "fleetwatch/aggregate.py",
+   "doc": "Stage 4: collapse thousands of events into a ranked summary a human can read.",
+   "imports": {
+    "models": [
+     "Event"
+    ]
+   },
+   "stdlib": [
+    "dataclasses",
+    "typing"
+   ],
+   "symbols": [
+    {
+     "name": "EventSummary",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass(frozen=True)"
+     ],
+     "doc": "",
+     "line": 14,
+     "fields": [
+      {
+       "name": "key",
+       "type": "tuple"
+      },
+      {
+       "name": "count",
+       "type": "int"
+      },
+      {
+       "name": "units",
+       "type": "int"
+      },
+      {
+       "name": "first_ts",
+       "type": "float"
+      },
+      {
+       "name": "last_ts",
+       "type": "float"
+      },
+      {
+       "name": "worst_severity",
+       "type": "int"
+      }
+     ],
+     "methods": []
+    },
+    {
+     "name": "summarize_events",
+     "kind": "function",
+     "signature": "(events: Iterable[Event], *, by: Sequence[str]=('source', 'code'), codes: Collection[str] | None=None, min_severity: int=0, top: int | None=None) -> list[EventSummary]",
+     "doc": "Filter, group, count, rank. SQL equivalent:",
+     "line": 23
+    }
+   ],
+   "constants": [],
+   "design": [
+    {
+     "anchor": "5-aggregate",
+     "title": "5. Aggregate"
+    }
+   ],
+   "tests": [
+    "test_aggregate.py"
+   ],
+   "lines": 57
+  },
+  "backpressure": {
+   "file": "fleetwatch/backpressure.py",
+   "doc": "What happens when data arrives faster than you can process it?",
+   "imports": {},
+   "stdlib": [
+    "collections",
+    "dataclasses",
+    "typing"
+   ],
+   "symbols": [
+    {
+     "name": "BackpressureStats",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass(frozen=True)"
+     ],
+     "doc": "",
+     "line": 17,
+     "fields": [
+      {
+       "name": "policy",
+       "type": "str"
+      },
+      {
+       "name": "offered",
+       "type": "int"
+      },
+      {
+       "name": "processed",
+       "type": "int"
+      },
+      {
+       "name": "dropped",
+       "type": "int"
+      },
+      {
+       "name": "max_queue_depth",
+       "type": "int"
+      },
+      {
+       "name": "max_upstream_backlog",
+       "type": "int"
+      },
+      {
+       "name": "max_latency_ticks",
+       "type": "int"
+      },
+      {
+       "name": "ticks",
+       "type": "int"
+      }
+     ],
+     "methods": []
+    },
+    {
+     "name": "simulate_backpressure",
+     "kind": "function",
+     "signature": "(arrivals: Sequence[int], service_rate: int, maxsize: int, policy: str='block') -> BackpressureStats",
+     "doc": "Each tick: arrivals[tick] items show up, the queue admits what it can",
+     "line": 28
+    }
+   ],
+   "constants": [
+    {
+     "name": "POLICIES",
+     "value": "('block', 'drop_newest', 'drop_oldest')",
+     "line": 13
+    }
+   ],
+   "design": [
+    {
+     "anchor": "7-backpressure",
+     "title": "7. Backpressure"
+    }
+   ],
+   "tests": [
+    "test_backpressure.py"
+   ],
+   "lines": 75
+  },
+  "can_bus": {
+   "file": "fleetwatch/can_bus.py",
+   "doc": "Stage 9-10: CAN bus health, per node (fault confinement) and per message ID.",
+   "imports": {},
+   "stdlib": [
+    "dataclasses",
+    "enum"
+   ],
+   "symbols": [
+    {
+     "name": "NodeState",
+     "kind": "class",
+     "bases": [
+      "enum.Enum"
+     ],
+     "decorators": [],
+     "doc": "",
+     "line": 15,
+     "fields": [],
+     "methods": []
+    },
+    {
+     "name": "Transition",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass(frozen=True)"
+     ],
+     "doc": "",
+     "line": 22,
+     "fields": [
+      {
+       "name": "step",
+       "type": "int"
+      },
+      {
+       "name": "old",
+       "type": "NodeState"
+      },
+      {
+       "name": "new",
+       "type": "NodeState"
+      }
+     ],
+     "methods": []
+    },
+    {
+     "name": "FaultConfinement",
+     "kind": "class",
+     "bases": [],
+     "decorators": [],
+     "doc": "ISO 11898-1 error counters for one CAN node.",
+     "line": 28,
+     "fields": [],
+     "methods": [
+      {
+       "name": "__init__",
+       "signature": "(self) -> None",
+       "doc": "",
+       "line": 37,
+       "property": false
+      },
+      {
+       "name": "state",
+       "signature": "(self) -> NodeState",
+       "doc": "",
+       "line": 46,
+       "property": true
+      },
+      {
+       "name": "tx_error",
+       "signature": "(self) -> None",
+       "doc": "",
+       "line": 49,
+       "property": false
+      },
+      {
+       "name": "tx_success",
+       "signature": "(self) -> None",
+       "doc": "",
+       "line": 54,
+       "property": false
+      },
+      {
+       "name": "rx_error",
+       "signature": "(self) -> None",
+       "doc": "",
+       "line": 59,
+       "property": false
+      },
+      {
+       "name": "rx_success",
+       "signature": "(self) -> None",
+       "doc": "",
+       "line": 64,
+       "property": false
+      },
+      {
+       "name": "observe_recessive_sequences",
+       "signature": "(self, n: int) -> None",
+       "doc": "Count runs of 11 recessive bits seen on the bus. Only matters in BUS_OFF.",
+       "line": 71,
+       "property": false
+      },
+      {
+       "name": "recover",
+       "signature": "(self) -> bool",
+       "doc": "Leave BUS_OFF once 128 recessive sequences were observed.",
+       "line": 78,
+       "property": false
+      }
+     ]
+    },
+    {
+     "name": "IdStats",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass(frozen=True)"
+     ],
+     "doc": "",
+     "line": 115,
+     "fields": [
+      {
+       "name": "count",
+       "type": "int"
+      },
+      {
+       "name": "mean_period",
+       "type": "float | None"
+      },
+      {
+       "name": "jitter",
+       "type": "float | None"
+      },
+      {
+       "name": "min_gap",
+       "type": "float | None"
+      },
+      {
+       "name": "max_gap",
+       "type": "float | None"
+      }
+     ],
+     "methods": []
+    },
+    {
+     "name": "BusMonitor",
+     "kind": "class",
+     "bases": [],
+     "decorators": [],
+     "doc": "Watches a CAN bus per message ID against an expected period table.",
+     "line": 148,
+     "fields": [],
+     "methods": [
+      {
+       "name": "__init__",
+       "signature": "(self, expected_periods: dict[int, float], timeout_factor: float=3.0, start: float=0.0) -> None",
+       "doc": "",
+       "line": 160,
+       "property": false
+      },
+      {
+       "name": "on_frame",
+       "signature": "(self, can_id: int, ts: float) -> None",
+       "doc": "",
+       "line": 171,
+       "property": false
+      },
+      {
+       "name": "check",
+       "signature": "(self, now: float) -> list[tuple[int, float]]",
+       "doc": "IDs silent for longer than factor x period, as (id, seconds silent).",
+       "line": 181,
+       "property": false
+      },
+      {
+       "name": "stats",
+       "signature": "(self, can_id: int) -> IdStats | None",
+       "doc": "Rolling stats for an expected ID, or None if the ID is not expected.",
+       "line": 195,
+       "property": false
+      }
+     ]
+    }
+   ],
+   "constants": [
+    {
+     "name": "PASSIVE_LIMIT",
+     "value": "128",
+     "line": 10
+    },
+    {
+     "name": "BUS_OFF_LIMIT",
+     "value": "255",
+     "line": 11
+    },
+    {
+     "name": "RECOVERY_SEQUENCES",
+     "value": "128",
+     "line": 12
+    }
+   ],
+   "design": [
+    {
+     "anchor": "9-fault-confinement",
+     "title": "9. Fault confinement"
+    },
+    {
+     "anchor": "10-bus-monitor",
+     "title": "10. Bus monitor"
+    }
+   ],
+   "tests": [
+    "test_can_bus.py"
+   ],
+   "lines": 202
+  },
+  "crc": {
+   "file": "fleetwatch/crc.py",
+   "doc": "Stage 8: checksums that catch accidental corruption.",
+   "imports": {},
+   "stdlib": [],
+   "symbols": [
+    {
+     "name": "crc8_sae_j1850",
+     "kind": "function",
+     "signature": "(data: bytes) -> int",
+     "doc": "CRC-8/SAE-J1850: poly 0x1D, init 0xFF, xorout 0xFF, no reflection.",
+     "line": 8
+    },
+    {
+     "name": "crc16_ccitt",
+     "kind": "function",
+     "signature": "(data: bytes) -> int",
+     "doc": "CRC-16/CCITT-FALSE: poly 0x1021, init 0xFFFF, no reflection, xorout 0.",
+     "line": 22
+    },
+    {
+     "name": "verify_crc8",
+     "kind": "function",
+     "signature": "(frame: bytes) -> bool",
+     "doc": "True if the last byte of `frame` is the CRC-8 of the bytes before it.",
+     "line": 32
+    }
+   ],
+   "constants": [],
+   "design": [
+    {
+     "anchor": "8-crc",
+     "title": "8. CRC"
+    }
+   ],
+   "tests": [
+    "test_crc.py"
+   ],
+   "lines": 36
+  },
+  "decode": {
+   "file": "fleetwatch/decode.py",
+   "doc": "Stage 1: bytes in, structured packets out.",
+   "imports": {},
+   "stdlib": [
+    "dataclasses"
+   ],
+   "symbols": [
+    {
+     "name": "CcsdsPacket",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass(frozen=True)"
+     ],
+     "doc": "",
+     "line": 14,
+     "fields": [
+      {
+       "name": "version",
+       "type": "int"
+      },
+      {
+       "name": "packet_type",
+       "type": "int"
+      },
+      {
+       "name": "has_secondary_header",
+       "type": "bool"
+      },
+      {
+       "name": "apid",
+       "type": "int"
+      },
+      {
+       "name": "sequence_flags",
+       "type": "int"
+      },
+      {
+       "name": "sequence_count",
+       "type": "int"
+      },
+      {
+       "name": "payload",
+       "type": "bytes"
+      }
+     ],
+     "methods": []
+    },
+    {
+     "name": "decode_ccsds_packet",
+     "kind": "function",
+     "signature": "(buf: bytes) -> CcsdsPacket",
+     "doc": "Parse one CCSDS space packet (6-byte primary header + data field).",
+     "line": 24
+    },
+    {
+     "name": "encode_ccsds_packet",
+     "kind": "function",
+     "signature": "(apid: int, sequence_count: int, payload: bytes, packet_type: int=0, sequence_flags: int=3) -> bytes",
+     "doc": "Inverse of decode_ccsds_packet. Used by the simulator and tests.",
+     "line": 51
+    },
+    {
+     "name": "split_packets",
+     "kind": "function",
+     "signature": "(stream: bytes) -> tuple[list[CcsdsPacket], bytes]",
+     "doc": "Frame a byte stream into packets.",
+     "line": 75
+    },
+    {
+     "name": "decode_can_signal",
+     "kind": "function",
+     "signature": "(data: bytes, start_bit: int, length: int, *, scale: float=1.0, offset: float=0.0, signed: bool=False, byte_order: str='little') -> float",
+     "doc": "Pull one signal out of a CAN frame, DBC style.",
+     "line": 95
+    },
+    {
+     "name": "can_fd_dlc_to_len",
+     "kind": "function",
+     "signature": "(dlc: int) -> int",
+     "doc": "Payload bytes for a CAN FD data length code (0-15).",
+     "line": 150
+    },
+    {
+     "name": "len_to_can_fd_dlc",
+     "kind": "function",
+     "signature": "(n: int) -> int",
+     "doc": "Smallest DLC whose frame fits n bytes; the sender pads up to that size.",
+     "line": 157
+    }
+   ],
+   "constants": [
+    {
+     "name": "CCSDS_HEADER_LEN",
+     "value": "6",
+     "line": 9
+    },
+    {
+     "name": "IDLE_APID",
+     "value": "2047",
+     "line": 10
+    },
+    {
+     "name": "_FD_LENGTHS",
+     "value": "(0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64)",
+     "line": 147
+    }
+   ],
+   "design": [
+    {
+     "anchor": "1-decode",
+     "title": "1. Decode"
+    }
+   ],
+   "tests": [
+    "test_decode.py"
+   ],
+   "lines": 164
+  },
+  "diagnostics": {
+   "file": "fleetwatch/diagnostics.py",
+   "doc": "Stage 11: reading fault codes (DTCs) from an ECU over UDS.",
+   "imports": {},
+   "stdlib": [
+    "dataclasses"
+   ],
+   "symbols": [
+    {
+     "name": "DtcStatus",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass(frozen=True)"
+     ],
+     "doc": "ISO 14229 statusOfDTC byte, one field per bit (bit 0 first).",
+     "line": 15,
+     "fields": [
+      {
+       "name": "test_failed",
+       "type": "bool"
+      },
+      {
+       "name": "test_failed_this_operation_cycle",
+       "type": "bool"
+      },
+      {
+       "name": "pending",
+       "type": "bool"
+      },
+      {
+       "name": "confirmed",
+       "type": "bool"
+      },
+      {
+       "name": "test_not_completed_since_last_clear",
+       "type": "bool"
+      },
+      {
+       "name": "test_failed_since_last_clear",
+       "type": "bool"
+      },
+      {
+       "name": "test_not_completed_this_operation_cycle",
+       "type": "bool"
+      },
+      {
+       "name": "warning_indicator_requested",
+       "type": "bool"
+      }
+     ],
+     "methods": []
+    },
+    {
+     "name": "DtcRecord",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass(frozen=True)"
+     ],
+     "doc": "",
+     "line": 29,
+     "fields": [
+      {
+       "name": "dtc",
+       "type": "int"
+      },
+      {
+       "name": "status",
+       "type": "DtcStatus"
+      }
+     ],
+     "methods": [
+      {
+       "name": "code",
+       "signature": "(self) -> str",
+       "doc": "",
+       "line": 34,
+       "property": true
+      }
+     ]
+    },
+    {
+     "name": "decode_dtc_status",
+     "kind": "function",
+     "signature": "(byte: int) -> DtcStatus",
+     "doc": "Split a status byte into its eight flags.",
+     "line": 38
+    },
+    {
+     "name": "format_dtc",
+     "kind": "function",
+     "signature": "(code: int) -> str",
+     "doc": "16-bit fault code -> 'P0123' style.",
+     "line": 45
+    },
+    {
+     "name": "parse_read_dtc_by_status_mask",
+     "kind": "function",
+     "signature": "(response: bytes) -> tuple[int, list[DtcRecord]]",
+     "doc": "Parse a positive response to UDS 0x19 sub-function 0x02.",
+     "line": 56
+    }
+   ],
+   "constants": [
+    {
+     "name": "READ_DTC_RESPONSE_SID",
+     "value": "89",
+     "line": 9
+    },
+    {
+     "name": "SUB_REPORT_BY_STATUS_MASK",
+     "value": "2",
+     "line": 10
+    },
+    {
+     "name": "_RECORD_LEN",
+     "value": "4",
+     "line": 11
+    }
+   ],
+   "design": [
+    {
+     "anchor": "11-dtc-status",
+     "title": "11. DTC status"
+    }
+   ],
+   "tests": [
+    "test_diagnostics.py"
+   ],
+   "lines": 75
+  },
+  "firmware": {
+   "file": "fleetwatch/firmware.py",
+   "doc": "Stage 15: deciding whether a firmware image is safe to install.",
+   "imports": {},
+   "stdlib": [
+    "enum",
+    "hashlib",
+    "hmac",
+    "json"
+   ],
+   "symbols": [
+    {
+     "name": "UpdateResult",
+     "kind": "class",
+     "bases": [
+      "enum.Enum"
+     ],
+     "decorators": [],
+     "doc": "",
+     "line": 13,
+     "fields": [],
+     "methods": []
+    },
+    {
+     "name": "sign_manifest",
+     "kind": "function",
+     "signature": "(body: dict, key: bytes) -> dict",
+     "doc": "Build a manifest: the body fields plus a 'signature' over them.",
+     "line": 27
+    },
+    {
+     "name": "verify_update",
+     "kind": "function",
+     "signature": "(image: bytes, manifest: dict, key: bytes, installed_version: int, rollback_floor: int) -> UpdateResult",
+     "doc": "Check an update in the order that never trusts unauthenticated data.",
+     "line": 38
+    }
+   ],
+   "constants": [],
+   "design": [
+    {
+     "anchor": "15-firmware-update",
+     "title": "15. Firmware update"
+    }
+   ],
+   "tests": [
+    "test_firmware.py"
+   ],
+   "lines": 67
+  },
+  "isotp": {
+   "file": "fleetwatch/isotp.py",
+   "doc": "Stage 12: ISO-TP (ISO 15765-2) segmentation over classic 8-byte CAN frames.",
+   "imports": {},
+   "stdlib": [],
+   "symbols": [
+    {
+     "name": "IsoTpReassembler",
+     "kind": "class",
+     "bases": [],
+     "decorators": [],
+     "doc": "Rebuild one message from SF / FF + CF frames.",
+     "line": 19,
+     "fields": [],
+     "methods": [
+      {
+       "name": "__init__",
+       "signature": "(self, n_cr_timeout: float=1.0) -> None",
+       "doc": "",
+       "line": 27,
+       "property": false
+      },
+      {
+       "name": "feed",
+       "signature": "(self, frame: bytes, ts: float) -> bytes | None",
+       "doc": "Process one CAN frame; return the full payload when one completes.",
+       "line": 36,
+       "property": false
+      }
+     ]
+    },
+    {
+     "name": "build_flow_control",
+     "kind": "function",
+     "signature": "(status: int=0, block_size: int=0, st_min: int=0) -> bytes",
+     "doc": "Flow control frame: 3N, block size, STmin.",
+     "line": 98
+    },
+    {
+     "name": "segment",
+     "kind": "function",
+     "signature": "(payload: bytes) -> list[bytes]",
+     "doc": "Sender side: split a payload into 8-byte frames (last one zero padded).",
+     "line": 112
+    }
+   ],
+   "constants": [
+    {
+     "name": "MAX_LEN",
+     "value": "4095",
+     "line": 8
+    },
+    {
+     "name": "FRAME_LEN",
+     "value": "8",
+     "line": 9
+    },
+    {
+     "name": "ERR_WRONG_SEQUENCE",
+     "value": "'wrong_sequence'",
+     "line": 12
+    },
+    {
+     "name": "ERR_UNEXPECTED_CF",
+     "value": "'unexpected_cf'",
+     "line": 13
+    },
+    {
+     "name": "ERR_INTERRUPTED",
+     "value": "'interrupted'",
+     "line": 14
+    },
+    {
+     "name": "ERR_TIMEOUT",
+     "value": "'timeout'",
+     "line": 15
+    },
+    {
+     "name": "ERR_BAD_FRAME",
+     "value": "'bad_frame'",
+     "line": 16
+    }
+   ],
+   "design": [
+    {
+     "anchor": "12-iso-tp",
+     "title": "12. ISO-TP"
+    }
+   ],
+   "tests": [
+    "test_isotp.py"
+   ],
+   "lines": 124
+  },
+  "limits": {
+   "file": "fleetwatch/limits.py",
+   "doc": "Stage 3a: limit checking with debounce, so one noisy sample doesn't page anyone.",
+   "imports": {
+    "models": [
+     "Reading"
+    ]
+   },
+   "stdlib": [
+    "dataclasses",
+    "math",
+    "typing"
+   ],
+   "symbols": [
+    {
+     "name": "Limit",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass(frozen=True)"
+     ],
+     "doc": "",
+     "line": 18,
+     "fields": [
+      {
+       "name": "red_low",
+       "type": "float"
+      },
+      {
+       "name": "yellow_low",
+       "type": "float"
+      },
+      {
+       "name": "yellow_high",
+       "type": "float"
+      },
+      {
+       "name": "red_high",
+       "type": "float"
+      }
+     ],
+     "methods": []
+    },
+    {
+     "name": "classify",
+     "kind": "function",
+     "signature": "(value: float, limit: Limit) -> int",
+     "doc": "Return OK, YELLOW or RED. NaN counts as RED: a dead sensor is a failure.",
+     "line": 29
+    },
+    {
+     "name": "Violation",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass"
+     ],
+     "doc": "",
+     "line": 39,
+     "fields": [
+      {
+       "name": "source",
+       "type": "str"
+      },
+      {
+       "name": "channel",
+       "type": "str"
+      },
+      {
+       "name": "level",
+       "type": "int"
+      },
+      {
+       "name": "start_ts",
+       "type": "float"
+      },
+      {
+       "name": "end_ts",
+       "type": "float | None"
+      },
+      {
+       "name": "samples",
+       "type": "int"
+      }
+     ],
+     "methods": []
+    },
+    {
+     "name": "detect_violations",
+     "kind": "function",
+     "signature": "(readings: Iterable[Reading], limits: dict[str, Limit], persistence: int=3) -> list[Violation]",
+     "doc": "Turn per-sample limit checks into violation intervals.",
+     "line": 48
+    }
+   ],
+   "constants": [
+    {
+     "name": "LEVEL_NAMES",
+     "value": "{OK: 'ok', YELLOW: 'yellow', RED: 'red'}",
+     "line": 14
+    }
+   ],
+   "design": [
+    {
+     "anchor": "3-limits",
+     "title": "3. Limits"
+    }
+   ],
+   "tests": [
+    "test_limits.py"
+   ],
+   "lines": 92
+  },
+  "models": {
+   "file": "fleetwatch/models.py",
+   "doc": "Shared record types passed between pipeline stages.",
+   "imports": {},
+   "stdlib": [
+    "dataclasses"
+   ],
+   "symbols": [
+    {
+     "name": "Reading",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass(frozen=True)"
+     ],
+     "doc": "One decoded telemetry sample from one unit.",
+     "line": 8,
+     "fields": [
+      {
+       "name": "source",
+       "type": "str"
+      },
+      {
+       "name": "seq",
+       "type": "int"
+      },
+      {
+       "name": "ts",
+       "type": "float"
+      },
+      {
+       "name": "channels",
+       "type": "dict[str, float]"
+      }
+     ],
+     "methods": []
+    },
+    {
+     "name": "Event",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass(frozen=True)"
+     ],
+     "doc": "Something worth counting: a limit violation, a lost packet run, a silence.",
+     "line": 22,
+     "fields": [
+      {
+       "name": "source",
+       "type": "str"
+      },
+      {
+       "name": "ts",
+       "type": "float"
+      },
+      {
+       "name": "code",
+       "type": "str"
+      },
+      {
+       "name": "severity",
+       "type": "int"
+      }
+     ],
+     "methods": []
+    }
+   ],
+   "constants": [],
+   "design": [],
+   "tests": [
+    "test_aggregate.py",
+    "test_limits.py",
+    "test_ordering.py",
+    "test_store.py"
+   ],
+   "lines": 28
+  },
+  "ordering": {
+   "file": "fleetwatch/ordering.py",
+   "doc": "Stage 2: make the stream trustworthy. Remove duplicates, restore time order,",
+   "imports": {
+    "models": [
+     "Reading"
+    ]
+   },
+   "stdlib": [
+    "dataclasses",
+    "heapq",
+    "itertools",
+    "math",
+    "typing"
+   ],
+   "symbols": [
+    {
+     "name": "dedupe",
+     "kind": "function",
+     "signature": "(readings: Iterable[Reading]) -> tuple[list[Reading], int]",
+     "doc": "Drop exact repeats of (source, seq, ts). Keeps the first copy.",
+     "line": 19
+    },
+    {
+     "name": "reorder",
+     "kind": "function",
+     "signature": "(readings: Iterable[Reading], max_lateness: float) -> tuple[list[Reading], int]",
+     "doc": "Re-sort by event time, tolerating readings up to max_lateness seconds late.",
+     "line": 38
+    },
+    {
+     "name": "SeqGap",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass(frozen=True)"
+     ],
+     "doc": "",
+     "line": 70,
+     "fields": [
+      {
+       "name": "source",
+       "type": "str"
+      },
+      {
+       "name": "ts",
+       "type": "float"
+      },
+      {
+       "name": "after_seq",
+       "type": "int"
+      },
+      {
+       "name": "missing",
+       "type": "int"
+      }
+     ],
+     "methods": []
+    },
+    {
+     "name": "find_sequence_gaps",
+     "kind": "function",
+     "signature": "(readings: Iterable[Reading], modulo: int=SEQ_MODULO) -> list[SeqGap]",
+     "doc": "Find runs of lost packets per source from sequence counters.",
+     "line": 77
+    }
+   ],
+   "constants": [
+    {
+     "name": "SEQ_MODULO",
+     "value": "1 << 14",
+     "line": 16
+    }
+   ],
+   "design": [
+    {
+     "anchor": "2-ordering",
+     "title": "2. Ordering"
+    }
+   ],
+   "tests": [
+    "test_ordering.py"
+   ],
+   "lines": 97
+  },
+  "pipeline": {
+   "file": "fleetwatch/pipeline.py",
+   "doc": "Wires the stages together: bytes -> readings -> clean stream -> events -> summary + DB.",
+   "imports": {
+    "aggregate": [
+     "EventSummary",
+     "summarize_events"
+    ],
+    "decode": [
+     "IDLE_APID",
+     "split_packets"
+    ],
+    "limits": [
+     "LEVEL_NAMES",
+     "Limit",
+     "Violation",
+     "detect_violations"
+    ],
+    "models": [
+     "Event",
+     "Reading"
+    ],
+    "ordering": [
+     "SeqGap",
+     "dedupe",
+     "find_sequence_gaps",
+     "reorder"
+    ],
+    "reliability": [
+     "ReliabilityStats",
+     "find_silences",
+     "fleet_mtbf",
+     "reliability_stats"
+    ],
+    "sim": [
+     "PAYLOAD",
+     "source_name"
+    ],
+    "store": [
+     "IngestResult",
+     "ingest_run"
+    ]
+   },
+   "stdlib": [
+    "collections",
+    "dataclasses",
+    "sqlite3"
+   ],
+   "symbols": [
+    {
+     "name": "Report",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass"
+     ],
+     "doc": "",
+     "line": 24,
+     "fields": [
+      {
+       "name": "packets",
+       "type": "int"
+      },
+      {
+       "name": "trailing_bytes",
+       "type": "int"
+      },
+      {
+       "name": "duplicates",
+       "type": "int"
+      },
+      {
+       "name": "late_dropped",
+       "type": "int"
+      },
+      {
+       "name": "gaps",
+       "type": "list[SeqGap]"
+      },
+      {
+       "name": "violations",
+       "type": "list[Violation]"
+      },
+      {
+       "name": "silences",
+       "type": "dict[str, list]"
+      },
+      {
+       "name": "reliability",
+       "type": "dict[str, ReliabilityStats]"
+      },
+      {
+       "name": "fleet_mtbf",
+       "type": "float"
+      },
+      {
+       "name": "by_unit",
+       "type": "list[EventSummary]"
+      },
+      {
+       "name": "by_code",
+       "type": "list[EventSummary]"
+      },
+      {
+       "name": "ingest",
+       "type": "IngestResult"
+      }
+     ],
+     "methods": []
+    },
+    {
+     "name": "to_reading",
+     "kind": "function",
+     "signature": "(apid: int, seq: int, payload: bytes) -> Reading",
+     "doc": "",
+     "line": 39
+    },
+    {
+     "name": "run_pipeline",
+     "kind": "function",
+     "signature": "(stream: bytes, conn: sqlite3.Connection, run_id: str, *, limits: dict[str, Limit]=DEFAULT_LIMITS, max_lateness: float=5.0, silence_timeout: float=5.0, persistence: int=3) -> Report",
+     "doc": "",
+     "line": 44
+    },
+    {
+     "name": "format_report",
+     "kind": "function",
+     "signature": "(rep: Report) -> str",
+     "doc": "",
+     "line": 90
+    }
+   ],
+   "constants": [
+    {
+     "name": "DEFAULT_LIMITS",
+     "value": "{'temp_c': Limit(red_low=-10, yellow_low=0, yellow_high=35, red_high=45), 'current_a': Limit(red_low=0.0, yellow_low=0.5, yellow_high=2.5, red_high=3.0)}",
+     "line": 17
+    }
+   ],
+   "design": [],
+   "tests": [
+    "test_pipeline.py"
+   ],
+   "lines": 114
+  },
+  "reliability": {
+   "file": "fleetwatch/reliability.py",
+   "doc": "Stage 3b: silence detection and MTBF / MTTR / availability.",
+   "imports": {},
+   "stdlib": [
+    "dataclasses",
+    "math",
+    "typing"
+   ],
+   "symbols": [
+    {
+     "name": "find_stale_sources",
+     "kind": "function",
+     "signature": "(last_seen: dict[str, float], now: float, timeout: float, expected: Iterable[str]=()) -> list[tuple[str, float]]",
+     "doc": "Live view: which units have gone quiet right now?",
+     "line": 14
+    },
+    {
+     "name": "find_silences",
+     "kind": "function",
+     "signature": "(timestamps: Iterable[float], timeout: float, window_end: float | None=None) -> list[Interval]",
+     "doc": "Historical view: intervals where one unit sent nothing for > timeout.",
+     "line": 27
+    },
+    {
+     "name": "merge_intervals",
+     "kind": "function",
+     "signature": "(intervals: Iterable[tuple[float, float]]) -> list[tuple[float, float]]",
+     "doc": "",
+     "line": 42
+    },
+    {
+     "name": "ReliabilityStats",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass(frozen=True)"
+     ],
+     "doc": "",
+     "line": 53,
+     "fields": [
+      {
+       "name": "window",
+       "type": "float"
+      },
+      {
+       "name": "failures",
+       "type": "int"
+      },
+      {
+       "name": "downtime",
+       "type": "float"
+      },
+      {
+       "name": "uptime",
+       "type": "float"
+      },
+      {
+       "name": "mtbf",
+       "type": "float"
+      },
+      {
+       "name": "mttr",
+       "type": "float"
+      },
+      {
+       "name": "availability",
+       "type": "float"
+      }
+     ],
+     "methods": []
+    },
+    {
+     "name": "reliability_stats",
+     "kind": "function",
+     "signature": "(outages: Iterable[Interval], window_start: float, window_end: float) -> ReliabilityStats",
+     "doc": "MTBF, MTTR and availability for one unit over one window.",
+     "line": 63
+    },
+    {
+     "name": "fleet_mtbf",
+     "kind": "function",
+     "signature": "(stats: Iterable[ReliabilityStats]) -> float",
+     "doc": "Fleet MTBF = total operating time / total failures.",
+     "line": 95
+    }
+   ],
+   "constants": [],
+   "design": [
+    {
+     "anchor": "4-reliability",
+     "title": "4. Reliability"
+    }
+   ],
+   "tests": [
+    "test_reliability.py"
+   ],
+   "lines": 103
+  },
+  "secoc": {
+   "file": "fleetwatch/secoc.py",
+   "doc": "Stage 14: authenticated, replay-protected messages in the style of AUTOSAR SecOC.",
+   "imports": {},
+   "stdlib": [
+    "enum",
+    "hashlib",
+    "hmac"
+   ],
+   "symbols": [
+    {
+     "name": "SecOcResult",
+     "kind": "class",
+     "bases": [
+      "enum.Enum"
+     ],
+     "decorators": [],
+     "doc": "",
+     "line": 16,
+     "fields": [],
+     "methods": []
+    },
+    {
+     "name": "SecOcSender",
+     "kind": "class",
+     "bases": [],
+     "decorators": [],
+     "doc": "",
+     "line": 45,
+     "fields": [],
+     "methods": [
+      {
+       "name": "__init__",
+       "signature": "(self, key: bytes, data_id: int, fv_bits: int=8, mac_bits: int=24) -> None",
+       "doc": "",
+       "line": 46,
+       "property": false
+      },
+      {
+       "name": "protect",
+       "signature": "(self, payload: bytes) -> bytes",
+       "doc": "payload || truncated freshness || truncated MAC.",
+       "line": 53,
+       "property": false
+      },
+      {
+       "name": "resync_message",
+       "signature": "(self) -> tuple[int, bytes]",
+       "doc": "(full freshness, tag): lets a receiver that lost track catch up.",
+       "line": 60,
+       "property": false
+      }
+     ]
+    },
+    {
+     "name": "SecOcReceiver",
+     "kind": "class",
+     "bases": [],
+     "decorators": [],
+     "doc": "",
+     "line": 65,
+     "fields": [],
+     "methods": [
+      {
+       "name": "__init__",
+       "signature": "(self, key: bytes, data_id: int, fv_bits: int=8, mac_bits: int=24, acceptance_window: int=16) -> None",
+       "doc": "",
+       "line": 66,
+       "property": false
+      },
+      {
+       "name": "payload",
+       "signature": "(self, secured_pdu: bytes) -> bytes",
+       "doc": "The application data inside a PDU. Only trust it after verify() says OK.",
+       "line": 75,
+       "property": false
+      },
+      {
+       "name": "verify",
+       "signature": "(self, secured_pdu: bytes) -> SecOcResult",
+       "doc": "",
+       "line": 79,
+       "property": false
+      },
+      {
+       "name": "resync",
+       "signature": "(self, full_freshness: int, auth_tag: bytes) -> bool",
+       "doc": "Jump to a sender's full counter, if the tag proves it came from the sender.",
+       "line": 106,
+       "property": false
+      }
+     ]
+    }
+   ],
+   "constants": [],
+   "design": [
+    {
+     "anchor": "14-secoc",
+     "title": "14. SecOC"
+    }
+   ],
+   "tests": [
+    "test_secoc.py"
+   ],
+   "lines": 118
+  },
+  "sim": {
+   "file": "fleetwatch/sim.py",
+   "doc": "Fake fleet. Produces a CCSDS byte stream with the problems real links have:",
+   "imports": {
+    "decode": [
+     "encode_ccsds_packet"
+    ],
+    "ordering": [
+     "SEQ_MODULO"
+    ]
+   },
+   "stdlib": [
+    "random",
+    "struct"
+   ],
+   "symbols": [
+    {
+     "name": "source_name",
+     "kind": "function",
+     "signature": "(apid: int) -> str",
+     "doc": "",
+     "line": 17
+    },
+    {
+     "name": "simulate_fleet",
+     "kind": "function",
+     "signature": "(units: int=10, duration_s: float=600.0, period_s: float=1.0, seed: int=0, loss: float=0.01, duplicate: float=0.005, late: float=0.01, silent_units: int=1, hot_units: int=1) -> bytes",
+     "doc": "",
+     "line": 21
+    }
+   ],
+   "constants": [
+    {
+     "name": "PAYLOAD",
+     "value": "struct.Struct('>dff')",
+     "line": 13
+    },
+    {
+     "name": "BASE_APID",
+     "value": "100",
+     "line": 14
+    }
+   ],
+   "design": [],
+   "tests": [
+    "test_pipeline.py"
+   ],
+   "lines": 67
+  },
+  "store": {
+   "file": "fleetwatch/store.py",
+   "doc": "Stage 5: idempotent load into SQLite. Running the same upload twice is safe,",
+   "imports": {
+    "models": [
+     "Reading"
+    ]
+   },
+   "stdlib": [
+    "dataclasses",
+    "hashlib",
+    "json",
+    "sqlite3",
+    "typing"
+   ],
+   "symbols": [
+    {
+     "name": "RunConflictError",
+     "kind": "class",
+     "bases": [
+      "Exception"
+     ],
+     "decorators": [],
+     "doc": "Same run_id, different data. Refuse rather than silently mix two runs.",
+     "line": 34,
+     "fields": [],
+     "methods": []
+    },
+    {
+     "name": "IngestResult",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass(frozen=True)"
+     ],
+     "doc": "",
+     "line": 39,
+     "fields": [
+      {
+       "name": "run_id",
+       "type": "str"
+      },
+      {
+       "name": "inserted",
+       "type": "int"
+      },
+      {
+       "name": "skipped",
+       "type": "int"
+      },
+      {
+       "name": "already_complete",
+       "type": "bool"
+      }
+     ],
+     "methods": []
+    },
+    {
+     "name": "connect",
+     "kind": "function",
+     "signature": "(path: str=':memory:') -> sqlite3.Connection",
+     "doc": "",
+     "line": 46
+    },
+    {
+     "name": "fingerprint",
+     "kind": "function",
+     "signature": "(readings: Sequence[Reading]) -> str",
+     "doc": "Content hash that ignores arrival order.",
+     "line": 52
+    },
+    {
+     "name": "ingest_run",
+     "kind": "function",
+     "signature": "(conn: sqlite3.Connection, run_id: str, readings: Sequence[Reading], batch_size: int=5000) -> IngestResult",
+     "doc": "Load one run. Safe to call again with the same run_id and data.",
+     "line": 58
+    }
+   ],
+   "constants": [
+    {
+     "name": "SCHEMA",
+     "value": "\"\\nCREATE TABLE IF NOT EXISTS runs (\\n    run_id      TEXT PRIMARY KEY,\\n    fingerprint TEXT NOT NULL,\\n    status      TEXT NOT NULL CHECK (status IN ('loading', 'complete')),\\n    row_count   INTEGER\\n);\\nCREATE TABLE IF NOT EXISTS readings (\\n    run_id  TEXT NOT NULL REFERENCES runs(run_id),\\n    source  TEXT NOT NULL,\\n    channel TEXT NOT NULL,\\n    ts      REAL NOT NULL,\\n    value   REAL,\\n    PRIMARY KEY (run_id, source, channel, ts)\\n);\\n\"",
+     "line": 16
+    }
+   ],
+   "design": [
+    {
+     "anchor": "6-store",
+     "title": "6. Store"
+    }
+   ],
+   "tests": [
+    "test_pipeline.py",
+    "test_store.py"
+   ],
+   "lines": 94
+  },
+  "uds": {
+   "file": "fleetwatch/uds.py",
+   "doc": "Stage 13: UDS (ISO 14229) responses and SecurityAccess seed/key.",
+   "imports": {},
+   "stdlib": [
+    "dataclasses",
+    "hashlib",
+    "hmac",
+    "secrets"
+   ],
+   "symbols": [
+    {
+     "name": "UdsResponse",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass(frozen=True)"
+     ],
+     "doc": "",
+     "line": 36,
+     "fields": [
+      {
+       "name": "positive",
+       "type": "bool"
+      },
+      {
+       "name": "service",
+       "type": "int"
+      },
+      {
+       "name": "data",
+       "type": "bytes"
+      },
+      {
+       "name": "nrc",
+       "type": "int | None"
+      },
+      {
+       "name": "nrc_name",
+       "type": "str | None"
+      }
+     ],
+     "methods": [
+      {
+       "name": "keep_waiting",
+       "signature": "(self) -> bool",
+       "doc": "NRC 0x78: the ECU accepted the request and is still working on it.",
+       "line": 44,
+       "property": true
+      },
+      {
+       "name": "is_failure",
+       "signature": "(self) -> bool",
+       "doc": "",
+       "line": 49,
+       "property": true
+      }
+     ]
+    },
+    {
+     "name": "parse_uds_response",
+     "kind": "function",
+     "signature": "(data: bytes) -> UdsResponse",
+     "doc": "Positive response: SID + 0x40 then data. Negative: 7F, request SID, NRC.",
+     "line": 53
+    },
+    {
+     "name": "compute_key",
+     "kind": "function",
+     "signature": "(seed: bytes, secret: bytes) -> bytes",
+     "doc": "Key for a seed: 4 bytes of HMAC-SHA256(secret, seed).",
+     "line": 67
+    },
+    {
+     "name": "SecurityAccessServer",
+     "kind": "class",
+     "bases": [],
+     "decorators": [],
+     "doc": "ECU side of service 0x27: prove you know the secret to unlock a level.",
+     "line": 76,
+     "fields": [],
+     "methods": [
+      {
+       "name": "__init__",
+       "signature": "(self, secret: bytes, max_attempts: int=3, lockout_s: float=10.0) -> None",
+       "doc": "",
+       "line": 83,
+       "property": false
+      },
+      {
+       "name": "request_seed",
+       "signature": "(self, level: int) -> bytes",
+       "doc": "Fresh random seed; replaces any earlier outstanding seed for the level.",
+       "line": 92,
+       "property": false
+      },
+      {
+       "name": "send_key",
+       "signature": "(self, level: int, key: bytes, now: float) -> int | None",
+       "doc": "Check a key. Returns None on success, otherwise the NRC to send back.",
+       "line": 98,
+       "property": false
+      }
+     ]
+    }
+   ],
+   "constants": [
+    {
+     "name": "NEGATIVE_RESPONSE_SID",
+     "value": "127",
+     "line": 12
+    },
+    {
+     "name": "NRC_INVALID_KEY",
+     "value": "53",
+     "line": 13
+    },
+    {
+     "name": "NRC_EXCEEDED_ATTEMPTS",
+     "value": "54",
+     "line": 14
+    },
+    {
+     "name": "NRC_DELAY_NOT_EXPIRED",
+     "value": "55",
+     "line": 15
+    },
+    {
+     "name": "NRC_REQUEST_SEQUENCE_ERROR",
+     "value": "36",
+     "line": 16
+    },
+    {
+     "name": "NRC_RESPONSE_PENDING",
+     "value": "120",
+     "line": 17
+    },
+    {
+     "name": "NRC_NAMES",
+     "value": "{16: 'generalReject', 17: 'serviceNotSupported', 18: 'subFunctionNotSupported', 19: 'incorrectMessageLengthOrInvalidFormat', 34: 'conditionsNotCorrect', 36: 'requestSequenceError', 49: 'requestOutOfRange', 51: 'securityAccessDenied', 53: 'invalidKey', 54: 'exceededNumberOfAttempts', 55: 'requiredTimeDelayNotExpired', 120: 'requestCorrectlyReceivedResponsePending'}",
+     "line": 19
+    }
+   ],
+   "design": [
+    {
+     "anchor": "13-uds",
+     "title": "13. UDS"
+    }
+   ],
+   "tests": [
+    "test_uds.py"
+   ],
+   "lines": 117
+  }
+ },
+ "flow": [
+  {
+   "from": "decode",
+   "to": "ordering",
+   "vars": [
+    "readings"
+   ]
+  },
+  {
+   "from": "limits",
+   "to": "aggregate",
+   "vars": [
+    "events"
+   ]
+  },
+  {
+   "from": "ordering",
+   "to": "aggregate",
+   "vars": [
+    "events"
+   ]
+  },
+  {
+   "from": "ordering",
+   "to": "limits",
+   "vars": [
+    "readings"
+   ]
+  },
+  {
+   "from": "ordering",
+   "to": "reliability",
+   "vars": [
+    "end",
+    "start",
+    "ts_by_source"
+   ]
+  },
+  {
+   "from": "ordering",
+   "to": "store",
+   "vars": [
+    "readings"
+   ]
+  },
+  {
+   "from": "reliability",
+   "to": "aggregate",
+   "vars": [
+    "events"
+   ]
+  },
+  {
+   "from": "sim",
+   "to": "pipeline",
+   "vars": [
+    "stream"
+   ]
+  },
+  {
+   "from": "store",
+   "to": "pipeline",
+   "vars": [
+    "conn"
+   ]
+  }
+ ],
+ "sample": {
+  "defaults": {
+   "limits": {
+    "temp_c": {
+     "_type": "Limit",
+     "red_low": -10,
+     "yellow_low": 0,
+     "yellow_high": 35,
+     "red_high": 45
+    },
+    "current_a": {
+     "_type": "Limit",
+     "red_low": "f:0.0",
+     "yellow_low": "f:0.5",
+     "yellow_high": "f:2.5",
+     "red_high": "f:3.0"
+    }
+   },
+   "max_lateness": "f:5.0",
+   "silence_timeout": "f:5.0",
+   "persistence": 3
+  },
+  "featured": {
+   "apid": 101,
+   "seq": 412,
+   "hex": "00 65 c1 9c 00 0f 40 79 c0 00 00 00 00 00 42 3c 66 66 3f c0 00 00",
+   "packet": {
+    "_type": "CcsdsPacket",
+    "version": 0,
+    "packet_type": 0,
+    "has_secondary_header": false,
+    "apid": 101,
+    "sequence_flags": 3,
+    "sequence_count": 412,
+    "payload": {
+     "_type": "bytes",
+     "hex": "40 79 c0 00 00 00 00 00 42 3c 66 66 3f c0 00 00"
+    }
+   }
+  },
+  "payload_format": ">dff",
+  "arrivals": [
+   {
+    "apid": 100,
+    "seq": 0,
+    "ts": "f:405.0",
+    "temp_c": "f:21.0"
+   },
+   {
+    "apid": 101,
+    "seq": 410,
+    "ts": "f:410.0",
+    "temp_c": "f:41.0"
+   },
+   {
+    "apid": 101,
+    "seq": 411,
+    "ts": "f:411.0",
+    "temp_c": "f:46.2"
+   },
+   {
+    "apid": 101,
+    "seq": 412,
+    "ts": "f:412.0",
+    "temp_c": "f:47.1"
+   },
+   {
+    "apid": 101,
+    "seq": 412,
+    "ts": "f:412.0",
+    "temp_c": "f:47.1"
+   },
+   {
+    "apid": 101,
+    "seq": 414,
+    "ts": "f:414.0",
+    "temp_c": "f:45.9"
+   },
+   {
+    "apid": 101,
+    "seq": 413,
+    "ts": "f:413.0",
+    "temp_c": "f:46.8"
+   },
+   {
+    "apid": 101,
+    "seq": 416,
+    "ts": "f:416.0",
+    "temp_c": "f:38.0"
+   },
+   {
+    "apid": 100,
+    "seq": 1,
+    "ts": "f:416.0",
+    "temp_c": "f:21.2"
+   },
+   {
+    "apid": 101,
+    "seq": 417,
+    "ts": "f:417.0",
+    "temp_c": "f:25.0"
+   }
+  ],
+  "stream_bytes": 220,
+  "split": {
+   "chunk": 211,
+   "first_read_packets": 9,
+   "tail_bytes": 13,
+   "second_read_packets": 1,
+   "tail_after": 0
+  },
+  "readings": [
+   {
+    "_type": "Reading",
+    "source": "unit-100",
+    "seq": 0,
+    "ts": "f:405.0",
+    "channels": {
+     "temp_c": "f:21.0",
+     "current_a": "f:1.5"
+    }
+   },
+   {
+    "_type": "Reading",
+    "source": "unit-101",
+    "seq": 410,
+    "ts": "f:410.0",
+    "channels": {
+     "temp_c": "f:41.0",
+     "current_a": "f:1.5"
+    }
+   },
+   {
+    "_type": "Reading",
+    "source": "unit-101",
+    "seq": 411,
+    "ts": "f:411.0",
+    "channels": {
+     "temp_c": "f:46.20000076293945",
+     "current_a": "f:1.5"
+    }
+   },
+   {
+    "_type": "Reading",
+    "source": "unit-101",
+    "seq": 412,
+    "ts": "f:412.0",
+    "channels": {
+     "temp_c": "f:47.099998474121094",
+     "current_a": "f:1.5"
+    }
+   },
+   {
+    "_type": "Reading",
+    "source": "unit-101",
+    "seq": 412,
+    "ts": "f:412.0",
+    "channels": {
+     "temp_c": "f:47.099998474121094",
+     "current_a": "f:1.5"
+    }
+   },
+   {
+    "_type": "Reading",
+    "source": "unit-101",
+    "seq": 414,
+    "ts": "f:414.0",
+    "channels": {
+     "temp_c": "f:45.900001525878906",
+     "current_a": "f:1.5"
+    }
+   },
+   {
+    "_type": "Reading",
+    "source": "unit-101",
+    "seq": 413,
+    "ts": "f:413.0",
+    "channels": {
+     "temp_c": "f:46.79999923706055",
+     "current_a": "f:1.5"
+    }
+   },
+   {
+    "_type": "Reading",
+    "source": "unit-101",
+    "seq": 416,
+    "ts": "f:416.0",
+    "channels": {
+     "temp_c": "f:38.0",
+     "current_a": "f:1.5"
+    }
+   },
+   {
+    "_type": "Reading",
+    "source": "unit-100",
+    "seq": 1,
+    "ts": "f:416.0",
+    "channels": {
+     "temp_c": "f:21.200000762939453",
+     "current_a": "f:1.5"
+    }
+   },
+   {
+    "_type": "Reading",
+    "source": "unit-101",
+    "seq": 417,
+    "ts": "f:417.0",
+    "channels": {
+     "temp_c": "f:25.0",
+     "current_a": "f:1.5"
+    }
+   }
+  ],
+  "dedupe": {
+   "out": [
+    "unit-100#0",
+    "unit-101#410",
+    "unit-101#411",
+    "unit-101#412",
+    "unit-101#414",
+    "unit-101#413",
+    "unit-101#416",
+    "unit-100#1",
+    "unit-101#417"
+   ],
+   "dropped": 1
+  },
+  "reorder": {
+   "in": [
+    "unit-100#0",
+    "unit-101#410",
+    "unit-101#411",
+    "unit-101#412",
+    "unit-101#414",
+    "unit-101#413",
+    "unit-101#416",
+    "unit-100#1",
+    "unit-101#417"
+   ],
+   "out": [
+    "unit-100#0",
+    "unit-101#410",
+    "unit-101#411",
+    "unit-101#412",
+    "unit-101#413",
+    "unit-101#414",
+    "unit-101#416",
+    "unit-100#1",
+    "unit-101#417"
+   ],
+   "too_late": 0
+  },
+  "gaps": [
+   {
+    "_type": "SeqGap",
+    "source": "unit-101",
+    "ts": "f:416.0",
+    "after_seq": 414,
+    "missing": 1
+   }
+  ],
+  "classified": [
+   {
+    "key": "unit-100#0",
+    "ts": "f:405.0",
+    "temp_c": "f:21.0",
+    "level": "ok"
+   },
+   {
+    "key": "unit-101#410",
+    "ts": "f:410.0",
+    "temp_c": "f:41.0",
+    "level": "yellow"
+   },
+   {
+    "key": "unit-101#411",
+    "ts": "f:411.0",
+    "temp_c": "f:46.20000076293945",
+    "level": "red"
+   },
+   {
+    "key": "unit-101#412",
+    "ts": "f:412.0",
+    "temp_c": "f:47.099998474121094",
+    "level": "red"
+   },
+   {
+    "key": "unit-101#413",
+    "ts": "f:413.0",
+    "temp_c": "f:46.79999923706055",
+    "level": "red"
+   },
+   {
+    "key": "unit-101#414",
+    "ts": "f:414.0",
+    "temp_c": "f:45.900001525878906",
+    "level": "red"
+   },
+   {
+    "key": "unit-101#416",
+    "ts": "f:416.0",
+    "temp_c": "f:38.0",
+    "level": "yellow"
+   },
+   {
+    "key": "unit-100#1",
+    "ts": "f:416.0",
+    "temp_c": "f:21.200000762939453",
+    "level": "ok"
+   },
+   {
+    "key": "unit-101#417",
+    "ts": "f:417.0",
+    "temp_c": "f:25.0",
+    "level": "ok"
+   }
+  ],
+  "violations": [
+   {
+    "_type": "Violation",
+    "source": "unit-101",
+    "channel": "temp_c",
+    "level": 2,
+    "start_ts": "f:410.0",
+    "end_ts": "f:417.0",
+    "samples": 6
+   }
+  ],
+  "silences": {
+   "unit-100": [
+    {
+     "_type": "tuple",
+     "items": [
+      "f:405.0",
+      "f:416.0"
+     ]
+    }
+   ],
+   "unit-101": []
+  },
+  "reliability": {
+   "unit-100": {
+    "_type": "ReliabilityStats",
+    "window": "f:12.0",
+    "failures": 1,
+    "downtime": "f:11.0",
+    "uptime": "f:1.0",
+    "mtbf": "f:1.0",
+    "mttr": "f:11.0",
+    "availability": "f:0.08333333333333333"
+   },
+   "unit-101": {
+    "_type": "ReliabilityStats",
+    "window": "f:12.0",
+    "failures": 0,
+    "downtime": 0,
+    "uptime": "f:12.0",
+    "mtbf": "f:inf",
+    "mttr": "f:0.0",
+    "availability": "f:1.0"
+   }
+  },
+  "events": [
+   {
+    "_type": "Event",
+    "source": "unit-101",
+    "ts": "f:416.0",
+    "code": "packet_loss",
+    "severity": 1
+   },
+   {
+    "_type": "Event",
+    "source": "unit-101",
+    "ts": "f:410.0",
+    "code": "temp_c_red",
+    "severity": 2
+   },
+   {
+    "_type": "Event",
+    "source": "unit-100",
+    "ts": "f:405.0",
+    "code": "silent",
+    "severity": 2
+   }
+  ],
+  "summary": [
+   {
+    "_type": "EventSummary",
+    "key": {
+     "_type": "tuple",
+     "items": [
+      "silent"
+     ]
+    },
+    "count": 1,
+    "units": 1,
+    "first_ts": "f:405.0",
+    "last_ts": "f:405.0",
+    "worst_severity": 2
+   },
+   {
+    "_type": "EventSummary",
+    "key": {
+     "_type": "tuple",
+     "items": [
+      "temp_c_red"
+     ]
+    },
+    "count": 1,
+    "units": 1,
+    "first_ts": "f:410.0",
+    "last_ts": "f:410.0",
+    "worst_severity": 2
+   },
+   {
+    "_type": "EventSummary",
+    "key": {
+     "_type": "tuple",
+     "items": [
+      "packet_loss"
+     ]
+    },
+    "count": 1,
+    "units": 1,
+    "first_ts": "f:416.0",
+    "last_ts": "f:416.0",
+    "worst_severity": 1
+   }
+  ],
+  "db": {
+   "first": {
+    "_type": "IngestResult",
+    "run_id": "demo-run",
+    "inserted": 18,
+    "skipped": 0,
+    "already_complete": false
+   },
+   "rows": [
+    {
+     "_type": "tuple",
+     "items": [
+      "demo-run",
+      "unit-101",
+      "current_a",
+      "f:412.0",
+      "f:1.5"
+     ]
+    },
+    {
+     "_type": "tuple",
+     "items": [
+      "demo-run",
+      "unit-101",
+      "temp_c",
+      "f:412.0",
+      "f:47.099998474121094"
+     ]
+    }
+   ],
+   "second": {
+    "_type": "IngestResult",
+    "run_id": "demo-run",
+    "inserted": 0,
+    "skipped": 18,
+    "already_complete": true
+   }
+  }
+ },
+ "dlc": [
+  [
+   0,
+   0
+  ],
+  [
+   1,
+   1
+  ],
+  [
+   2,
+   2
+  ],
+  [
+   3,
+   3
+  ],
+  [
+   4,
+   4
+  ],
+  [
+   5,
+   5
+  ],
+  [
+   6,
+   6
+  ],
+  [
+   7,
+   7
+  ],
+  [
+   8,
+   8
+  ],
+  [
+   9,
+   12
+  ],
+  [
+   10,
+   16
+  ],
+  [
+   11,
+   20
+  ],
+  [
+   12,
+   24
+  ],
+  [
+   13,
+   32
+  ],
+  [
+   14,
+   48
+  ],
+  [
+   15,
+   64
+  ]
+ ],
+ "branch_only": [
+  "can_bus",
+  "crc",
+  "diagnostics",
+  "firmware",
+  "isotp",
+  "secoc",
+  "uds"
+ ]
+}
+</script>
+<!-- END GENERATED: arch-data -->
+
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("arch-data").textContent);
+const S = D.sample;
+const BRANCH = new Set(D.branch_only || []);
+
+/* ======================================================================
+   Hand-written content. Refer to code as fn:module.name or
+   fn:module.Class.method; tests/test_architecture.py checks they exist.
+   ====================================================================== */
+
+const SIM_NOTE = `The simulated units are not ECUs. [fn:sim.simulate_fleet] produces CCSDS space packets (the
+  telemetry format used by spacecraft) carrying temperature and current, and the pipeline decodes those.
+  The CAN, ISO-TP, UDS, SecOC and firmware modules are tested on their own with hand-built frames; nothing
+  in the simulator or [fn:pipeline.run_pipeline] calls them yet. Modules tagged <span class="tag branch">vehicle-network</span>
+  exist only on that branch so far.`;
+
+const LAYERS = [
+  { name: "Fleet", q: "What's failing across the fleet, how reliable is each unit, and is the record safe to load again?",
+    rows: [
+      { mod: "aggregate", fns: ["aggregate.summarize_events"], q: "Thousands of events: which problems matter most, and how many units do they hit?" },
+      { mod: "reliability", fns: ["reliability.fleet_mtbf", "reliability.reliability_stats"], q: "MTBF, MTTR and availability per unit, and MTBF pooled across the fleet." },
+      { mod: "store", fns: ["store.ingest_run", "store.fingerprint"], q: "Can an upload be retried or resumed without double-counting?" },
+      { mod: "backpressure", fns: ["backpressure.simulate_backpressure"], q: "When data arrives faster than it's processed, what gets dropped?" },
+    ] },
+  { name: "Vehicle / unit", q: "Is one unit's stream complete and in order, is the unit inside its limits, and is it still reporting?",
+    rows: [
+      { mod: "ordering", fns: ["ordering.dedupe", "ordering.reorder", "ordering.find_sequence_gaps"], q: "Remove duplicates, restore time order, count lost packets from the sequence counter." },
+      { mod: "limits", fns: ["limits.classify", "limits.detect_violations"], q: "Is a value out of limits for long enough to matter?" },
+      { mod: "reliability", fns: ["reliability.find_silences", "reliability.find_stale_sources"], q: "Has this unit gone quiet, now or at some point in the past?" },
+      { mod: "firmware", fns: ["firmware.verify_update"], q: "Is this firmware image signed, intact and not a rollback?" },
+    ] },
+  { name: "Network / transport", q: "Did a message cross the bus intact, on time and from the right sender?",
+    rows: [
+      { mod: "can_bus", fns: ["can_bus.BusMonitor", "can_bus.FaultConfinement"], q: "Is each CAN ID arriving on its period? Is this node error active, error passive or bus-off?" },
+      { mod: "isotp", fns: ["isotp.IsoTpReassembler", "isotp.segment", "isotp.build_flow_control"], q: "How does a message longer than one 8-byte frame cross the bus?" },
+      { mod: "uds", fns: ["uds.parse_uds_response", "uds.SecurityAccessServer"], q: "Did the ECU accept the request, refuse it, or ask for more time?" },
+      { mod: "diagnostics", fns: ["diagnostics.decode_dtc_status", "diagnostics.parse_read_dtc_by_status_mask", "diagnostics.format_dtc"], q: "Which fault codes are stored, and what state is each one in?" },
+      { mod: "secoc", fns: ["secoc.SecOcSender", "secoc.SecOcReceiver"], q: "Did this frame come from who it says, and is it fresh rather than replayed?" },
+    ] },
+  { name: "Frame / bits", q: "Where does each packet or signal start and end, and were the bytes corrupted?",
+    rows: [
+      { mod: "decode", fns: ["decode.split_packets", "decode.decode_ccsds_packet", "decode.decode_can_signal", "decode.can_fd_dlc_to_len"], q: "Frame a byte stream by its length field; pull Intel or Motorola signals out of a CAN payload; map FD DLC codes to lengths." },
+      { mod: "crc", fns: ["crc.crc8_sae_j1850", "crc.crc16_ccitt", "crc.verify_crc8"], q: "Were these bytes corrupted in transit? (Accidents only: a CRC doesn't stop tampering.)" },
+    ] },
+  { name: "Wiring and simulation", q: "What runs the stages, and where does the test data come from?",
+    rows: [
+      { mod: "pipeline", fns: ["pipeline.run_pipeline", "pipeline.to_reading", "pipeline.format_report"], q: "Calls every stage in order and builds the report." },
+      { mod: "__main__", fns: ["__main__.main"], q: "python -m fleetwatch: simulate, run, print." },
+      { mod: "models", fns: ["models.Reading", "models.Event"], q: "The records passed between stages." },
+      { mod: "sim", fns: ["sim.simulate_fleet"], q: "Seeded fake fleet with loss, duplicates, late packets, one silent unit and one hot unit." },
+    ] },
+];
+
+const WALK_LEDE = `One packet, unit-101 sequence 412, from bytes to a database row. The stream is small and fixed: it's built
+  with the simulator's encoder and payload format, then run through the real stage functions by
+  scripts/gen_architecture.py, so every value below is what the code produced. Use Next or the arrow keys.`;
+
+function fmtNum(v) { return typeof v === "string" && v.startsWith("f:") ? v.slice(2) : String(v); }
+function num(v) { return typeof v === "string" && v.startsWith("f:") ? Number(v.slice(2)) : v; }
+
+const STEPS = [
+  { title: "A unit builds a packet", refs: ["sim.simulate_fleet", "decode.encode_ccsds_packet", "sim.PAYLOAD"],
+    text: () => `The simulator samples temperature and current once a second and wraps each sample in a CCSDS space
+      packet: a 6-byte primary header, then a payload packed with struct format <code>${S.payload_format}</code>
+      (big-endian float64 time, float32 temperature, float32 current). This is unit-101's sample at t = 412 s, while it runs hot.`,
+    featured: () => `APID ${S.featured.packet.apid} identifies unit-101. Sequence count ${S.featured.packet.sequence_count}. Temperature 47.1 °C.`,
+    can: ["The link can drop the packet: unit-101 #415 below never arrives.",
+          "It can deliver one twice: #412 arrives twice.",
+          "It can deliver one late, behind newer packets: #413 arrives after #414."],
+    data: renderBytes },
+  { title: "Framing the byte stream", refs: ["decode.split_packets", "decode.decode_ccsds_packet"],
+    text: () => `The ground side gets one long byte stream, not separate messages. [fn:decode.split_packets] reads each
+      6-byte header, takes the length field (stored as length − 1) and cuts the packet out. If a read() stops partway
+      through a packet, the partial bytes come back as a tail that gets joined onto the next read.`,
+    featured: () => `#412 comes out as a CcsdsPacket. Only the length has been checked so far.`,
+    can: ["A read() boundary can split a packet. It waits in the tail until the rest arrives (shown below).",
+          "A truncated packet raises ValueError instead of returning garbage.",
+          "Idle fill packets (APID 2047) are skipped by [fn:pipeline.run_pipeline]."],
+    data: renderSplit },
+  { title: "Payload to Reading", refs: ["pipeline.to_reading", "models.Reading"],
+    text: () => `[fn:pipeline.to_reading] unpacks the payload and names the source from the APID. From here on every
+      stage works on Reading records: source, sequence count, event time and a dict of channel values.`,
+    featured: () => `temp_c is ${fmtNum(S.readings[3].channels.temp_c)}, not 47.1, because the value crossed the link as a float32.`,
+    can: [`Nothing is dropped here. All ${S.readings.length} delivered packets become readings, the duplicate included.`],
+    data: renderReadings },
+  { title: "Duplicates", refs: ["ordering.dedupe"],
+    text: () => `[fn:ordering.dedupe] keeps the first copy of each (source, seq, ts). The sequence number alone isn't a
+      safe key: it wraps every 16,384 packets, so an old and a new packet can share it.`,
+    featured: () => `The second copy of #412 is dropped. ${S.readings.length} readings in, ${S.dedupe.out.length} out.`,
+    can: ["Dropped as a duplicate, and counted.",
+          "At scale the set of seen keys grows forever; production keeps only keys newer than the watermark."],
+    data: renderDedupe },
+  { title: "Back in time order", refs: ["ordering.reorder"],
+    text: () => `[fn:ordering.reorder] holds readings in a min-heap by event time and releases each one once it's older
+      than the watermark: the newest timestamp seen minus max_lateness (${fmtNum(S.defaults.max_lateness)} s, the
+      default in [fn:pipeline.run_pipeline]).`,
+    featured: () => `#412 was already in order. #413 arrived after #414 but inside the window, so it goes back between them.`,
+    can: ["Held in the heap until the watermark passes it.",
+          `Dropped and counted as too late if it shows up older than readings already released (too_late = ${S.reorder.too_late} here).`],
+    data: renderReorder },
+  { title: "Lost packets", refs: ["ordering.find_sequence_gaps"],
+    text: () => `Per source, step = (seq − previous seq) mod 16384. A step of 1 is normal, 0 is a duplicate, more than
+      half the counter space means a late packet, and anything else means step − 1 packets were lost.`,
+    featured: () => `#412 is fine. unit-101 jumps 414 → 416, so one packet (#415) is counted as lost.`,
+    can: ["Counted as lost, which becomes a packet_loss event.",
+          "unit-100 was silent for 11 s, but its counter only moved 0 → 1, because a unit that's off doesn't count. Silence is caught by time in step 8, not by sequence."],
+    data: renderGaps },
+  { title: "Limit check", refs: ["limits.classify", "limits.detect_violations", "pipeline.DEFAULT_LIMITS"],
+    text: () => `Each sample is classified ok, yellow or red against its channel's limits. A violation opens only after
+      ${S.defaults.persistence} out-of-limit samples in a row and closes on the first in-limit sample, so one spike
+      doesn't raise an alert. Yellow counts as out of limits.`,
+    featured: () => { const v = S.violations[0];
+      return `#412 at 47.1 °C is red. It belongs to one violation on unit-101 from ${fmtNum(v.start_ts)} s to ${fmtNum(v.end_ts)} s
+        (${v.samples} samples, worst level ${v.level === 2 ? "red" : v.level}). One event, not one per sample.`; },
+    can: ["Raised as a violation, after enough bad samples in a row.",
+          "NaN counts as red: a dead sensor is a failure, and NaN fails every comparison silently.",
+          "A violation still open at the end of the data keeps end_ts = None."],
+    data: renderLimits },
+  { title: "Silences and availability", refs: ["reliability.find_silences", "reliability.reliability_stats"],
+    text: () => `[fn:reliability.find_silences] looks for gaps longer than silence_timeout (${fmtNum(S.defaults.silence_timeout)} s)
+      between one unit's readings. [fn:reliability.reliability_stats] turns those outages into failures, downtime, MTBF,
+      MTTR and availability over the window.`,
+    featured: () => {
+      const quiet = Object.entries(S.silences).filter(([, iv]) => iv.length);
+      const u101 = (S.silences["unit-101"] || []).length ? "unit-101 went quiet too." : "unit-101 never went quiet.";
+      return `${u101} ` + quiet.map(([src, iv]) => `${src} did, ${iv.map(t => `from ${fmtNum(t.items[0])} s to ${t.items[1] === null ? "the end" : fmtNum(t.items[1]) + " s"}`).join(" and ")}.`).join(" ");
+    },
+    can: ["A unit still silent at the end of the window gets an open outage, closed at the window end.",
+          "Fleet MTBF ([fn:reliability.fleet_mtbf]) pools uptime and failures across units instead of averaging per-unit MTBFs."],
+    data: renderSilences },
+  { title: "Events and summary", refs: ["models.Event", "aggregate.summarize_events"],
+    text: () => `Lost packets, violations and silences all become Event(source, ts, code, severity).
+      [fn:aggregate.summarize_events] groups them, counts them, counts distinct units and ranks by worst severity, then count.`,
+    featured: () => `#412 is part of the temp_c_red event (severity 2).`,
+    can: ["Packet loss (severity 1) ranks below red and silent (severity 2), whatever the counts."],
+    data: renderEvents },
+  { title: "Into SQLite", refs: ["store.connect", "store.ingest_run"],
+    text: () => `[fn:store.ingest_run] writes one row per channel per reading under a run_id. The primary key is
+      (run_id, source, channel, ts) and inserts use INSERT OR IGNORE, so loading the same run again inserts nothing.`,
+    featured: () => `#412 becomes ${S.db.rows.length} rows, one per channel.`,
+    can: ["Same run_id with different data raises RunConflictError instead of mixing two runs.",
+          "A load that crashed partway resumes: rows already written are skipped."],
+    data: renderDb },
+];
+
+const CAN_FIELDS = {
+  sof: { name: "Start of frame", text: "One dominant bit. Every node syncs its bit timing to this edge.", hw: true },
+  id: { name: "Identifier", text: `11 bits (29 in the extended format). It names the message, not the sender, and sets priority:
+      during arbitration a dominant 0 overwrites a recessive 1, so the lowest ID wins and the frame isn't corrupted.`,
+      reads: ["can_bus.BusMonitor.on_frame"],
+      readsNote: "keys per-ID period, timeout and jitter stats by can_id. The DBC lookup that decides which signals to decode is also keyed by ID; [fn:decode.decode_can_signal] gets the bit position after that lookup." },
+  rtr: { name: "Remote transmission request", text: "Dominant (0) for data frames. Remote frames are rare.", hw: true },
+  rrs: { name: "Remote request substitution", text: "Always dominant. CAN FD has no remote frames.", hw: true },
+  ide: { name: "Identifier extension", text: "0 = 11-bit ID, 1 = 29-bit extended ID.", hw: true },
+  r0: { name: "Reserved", text: "Reserved bit, sent dominant.", hw: true },
+  res: { name: "Reserved", text: "Reserved bit, sent dominant.", hw: true },
+  fdf: { name: "FD format", text: "1 marks a CAN FD frame.", hw: true },
+  brs: { name: "Bit rate switch", text: "1 means the data phase runs at a faster bit rate (for example 2 to 8 Mbit/s) than arbitration.", hw: true },
+  esi: { name: "Error state indicator", text: "1 means the sender is error passive.", hw: true,
+         related: ["can_bus.FaultConfinement"], relatedNote: "tracks that same state; nothing in fleetwatch parses this bit." },
+  dlc: { name: "Data length code", text: "4 bits. Classic CAN: 0 to 8 bytes, and codes 9 to 15 still mean 8. CAN FD: codes 9 to 15 map to longer payloads.",
+         reads: ["decode.can_fd_dlc_to_len", "decode.len_to_can_fd_dlc"], table: true },
+  data: { name: "Data field", text: "The payload. What the bytes mean depends on the message; these are the layouts fleetwatch reads.", reads: [], usages: true },
+  sbc: { name: "Stuff bit count", text: "CAN FD only: the number of stuff bits (mod 8) plus parity, so a receiver can catch stuffing errors.", hw: true },
+  crc: { name: "Frame CRC", text: `CRC-15 on classic CAN, CRC-17 or CRC-21 on FD, computed and checked by the controller. A receiver that
+      sees a mismatch sends an error frame. Nothing in fleetwatch reads this field. [fn:crc.crc8_sae_j1850] is different: an end-to-end
+      checksum that travels inside the data field, so it still covers the bytes after a gateway rebuilds the frame.`, hw: true,
+      related: ["can_bus.FaultConfinement.rx_error"], relatedNote: "is what a CRC error costs a receiver: REC + 1." },
+  crcdel: { name: "CRC delimiter", text: "One recessive bit.", hw: true },
+  ack: { name: "ACK slot", text: `The sender transmits recessive; any node that received the frame intact overwrites it with dominant.
+      The sender learns that someone got it, not who.`, hw: true,
+      related: ["can_bus.FaultConfinement.tx_error"], relatedNote: "is what a missing ACK costs the sender: TEC + 8." },
+  ackdel: { name: "ACK delimiter", text: "One recessive bit.", hw: true },
+  eof: { name: "End of frame", text: "Seven recessive bits.", hw: true },
+};
+
+const DATA_USAGES = [
+  { title: "Signals from a DBC file", map: null,
+    text: "Signals sit at any bit offset, Intel (little-endian) or Motorola (big-endian), scaled as raw × scale + offset.",
+    refs: ["decode.decode_can_signal"] },
+  { title: "ISO-TP single frame", map: [["0L", true], "data", "data", "data", "data", "data", "data", "data"],
+    text: "High nibble of byte 0 is the frame type (0). Low nibble L is the length, 1 to 7.", refs: ["isotp.IsoTpReassembler.feed"] },
+  { title: "ISO-TP first frame", map: [["1L", true], ["LL", true], "data", "data", "data", "data", "data", "data"],
+    text: "Type 1, then a 12-bit total length across bytes 0 and 1.", refs: ["isotp.IsoTpReassembler.feed", "isotp.segment"] },
+  { title: "ISO-TP consecutive frame", map: [["2N", true], "data", "data", "data", "data", "data", "data", "data"],
+    text: "Type 2, N is a sequence number that runs 1 to 15, then wraps to 0.", refs: ["isotp.IsoTpReassembler.feed"] },
+  { title: "ISO-TP flow control", map: [["3S", true], ["BS", true], ["STmin", true], "pad", "pad", "pad", "pad", "pad"],
+    text: "Type 3. S: 0 continue, 1 wait, 2 overflow. BS = frames per block, STmin = minimum gap between frames.", refs: ["isotp.build_flow_control"] },
+  { title: "UDS message (after ISO-TP reassembly)", map: [["SID", true], "sub", "…", "…"],
+    text: "Positive response SID = request + 0x40; negative response is 7F, SID, NRC. A 59 02 response is a DTC list.",
+    refs: ["uds.parse_uds_response", "diagnostics.parse_read_dtc_by_status_mask", "diagnostics.decode_dtc_status"] },
+  { title: "SecOC secured PDU (defaults: 8-bit freshness, 24-bit MAC)", map: ["payload", "payload", "payload", "payload", ["FV", true], ["MAC", true], ["MAC", true], ["MAC", true]],
+    text: "Payload, then the low bits of the freshness counter, then a truncated MAC over data ID, payload and the full counter.",
+    refs: ["secoc.SecOcSender.protect", "secoc.SecOcReceiver.verify"] },
+  { title: "End-to-end CRC in the last byte", map: ["data", "data", "data", "data", "data", "data", "data", ["CRC-8", true]],
+    text: "CRC-8 SAE J1850 over the bytes before it.", refs: ["crc.verify_crc8"] },
+];
+
+/* ======================================================================
+   Helpers
+   ====================================================================== */
+
+const $ = (s, el = document) => el.querySelector(s);
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function resolve(ref) {
+  const [mod, sym, member] = ref.split(".");
+  const m = D.modules[mod];
+  if (!m) return null;
+  if (!sym) return { mod };
+  const s = m.symbols.find(x => x.name === sym) || m.constants.find(x => x.name === sym);
+  if (!s) return null;
+  if (!member) return { mod, sym };
+  const ok = (s.methods || []).some(x => x.name === member) || (s.fields || []).some(x => x.name === member);
+  return ok ? { mod, sym, member } : null;
+}
+function refLink(ref) {
+  const ok = resolve(ref);
+  return `<a class="ref${ok ? "" : " broken"}" data-ref="${esc(ref)}" href="#code" title="${ok ? "Open in code map" : "Not found in the code"}">${esc(ref)}</a>`;
+}
+function modLink(mod) { return `<a class="modlink" data-mod="${esc(mod)}" href="#code">${esc(D.modules[mod] ? D.modules[mod].file.replace("fleetwatch/", "") : mod)}</a>`; }
+// Hand-written text: [fn:x.y] becomes a link. Text may contain trusted inline HTML (it's authored above).
+function rich(text) { return text.replace(/\[fn:([A-Za-z_][\w.]*)\]/g, (_, r) => refLink(r)); }
+
+function py(v) {
+  if (v === null) return "None";
+  if (v === true) return "True";
+  if (v === false) return "False";
+  if (typeof v === "number") return String(v);
+  if (typeof v === "string") return v.startsWith("f:") ? v.slice(2) : `'${v}'`;
+  if (Array.isArray(v)) return "[" + v.map(py).join(", ") + "]";
+  if (v._type === "bytes") return `bytes.fromhex('${v.hex}')`;
+  if (v._type === "tuple") return "(" + v.items.map(py).join(", ") + (v.items.length === 1 ? ",)" : ")");
+  if (v._type) return `${v._type}(` + Object.keys(v).filter(k => k !== "_type").map(k => `${k}=${py(v[k])}`).join(", ") + ")";
+  return "{" + Object.keys(v).map(k => `'${k}': ${py(v[k])}`).join(", ") + "}";
+}
+const pre = v => `<pre class="py">${esc(typeof v === "string" ? v : py(v))}</pre>`;
+
+const importers = {};
+for (const [m, d] of Object.entries(D.modules)) for (const t of Object.keys(d.imports)) (importers[t] ||= []).push(m);
+const inFlow = new Set(D.flow.flatMap(e => [e.from, e.to]));
+function isStandalone(mod) { return mod !== "__main__" && !importers[mod] && !Object.keys(D.modules[mod].imports).length && !inFlow.has(mod); }
+function tags(mod) {
+  let t = "";
+  if (BRANCH.has(mod)) t += ` <span class="tag branch" title="Not on main yet">vehicle-network</span>`;
+  if (isStandalone(mod)) t += ` <span class="tag" title="Nothing in the package imports it; its tests call it directly">tests only</span>`;
+  return t;
+}
+
+/* ======================================================================
+   Tabs
+   ====================================================================== */
+
+const VIEWS = ["layers", "code", "walk", "can"];
+function show(view) {
+  if (!VIEWS.includes(view)) view = "layers";
+  for (const v of VIEWS) {
+    $(`#view-${v}`).hidden = v !== view;
+    $(`#tab-${v}`).setAttribute("aria-selected", String(v === view));
+  }
+  if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
+}
+document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("click", () => show(b.dataset.view)));
+window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+
+document.addEventListener("click", e => {
+  const a = e.target.closest("a.ref, a.modlink");
+  if (!a) return;
+  e.preventDefault();
+  if (a.dataset.mod) { selectModule(a.dataset.mod); show("code"); return; }
+  const r = resolve(a.dataset.ref);
+  if (!r) return;
+  selectModule(r.mod, r.sym);
+  show("code");
+});
+
+/* ======================================================================
+   Layers
+   ====================================================================== */
+
+function renderLayers() {
+  $("#sim-note").innerHTML = rich(SIM_NOTE);
+  $("#layer-list").innerHTML = LAYERS.map(L => `
+    <section class="panel layer">
+      <div class="layer-head"><div class="layer-name">${esc(L.name)}</div><div class="layer-q">${esc(L.q)}</div></div>
+      <div class="layer-rows">${L.rows.map(r => `
+        <div class="lrow">
+          <div class="file">${modLink(r.mod)}<span>${tags(r.mod)}</span></div>
+          <div class="fns">${r.fns.map(refLink).join("")}</div>
+          <div class="q">${esc(r.q)}</div>
+        </div>`).join("")}
+      </div>
+    </section>`).join("");
+}
+
+/* ======================================================================
+   Code map
+   ====================================================================== */
+
+const W = 152, H = 50, ROW = 70, PAD = 24;
+const colW = () => mode === "flow" ? 250 : 190;
+let selected = null, pos = {}, mode = "imp";
+
+function layout() {
+  const mods = Object.keys(D.modules);
+  const imp = [];
+  for (const m of mods) for (const t of Object.keys(D.modules[m].imports)) if (D.modules[t]) imp.push([m, t]);
+  const E = mode === "imp" ? imp : D.flow.map(e => [e.from, e.to]);
+  const onGraph = new Set(E.flat());
+  const connected = mods.filter(m => onGraph.has(m));
+  const loose = mods.filter(m => !onGraph.has(m)).sort();
+  const rank = {};
+  const r = (m, depth = 0) => {
+    if (rank[m] != null) return rank[m];
+    if (depth > 50) return 0;
+    const ins = E.filter(([, b]) => b === m).map(([a]) => a);
+    return (rank[m] = ins.length ? Math.max(...ins.map(a => r(a, depth + 1))) + 1 : 0);
+  };
+  connected.forEach(m => r(m));
+  const cols = [];
+  for (const m of connected.sort()) (cols[rank[m]] ||= []).push(m);
+  // Order each column by the average row of its neighbours (fewer crossings).
+  const nbr = m => E.filter(e => e.includes(m)).map(e => e[0] === m ? e[1] : e[0]);
+  for (let pass = 0; pass < 4; pass++) {
+    const idx = {}; cols.forEach(c => c.forEach((m, i) => idx[m] = i - (c.length - 1) / 2));
+    cols.forEach(c => c.sort((a, b) => {
+      const avg = m => { const n = nbr(m).filter(x => idx[x] != null); return n.length ? n.reduce((s, x) => s + idx[x], 0) / n.length : 0; };
+      return avg(a) - avg(b) || a.localeCompare(b);
+    }));
+  }
+  const maxRows = Math.max(...cols.map(c => c.length));
+  pos = {};
+  cols.forEach((c, ci) => {
+    const off = (maxRows - c.length) * ROW / 2;
+    c.forEach((m, i) => pos[m] = { x: PAD + ci * colW(), y: PAD + 10 + off + i * ROW });
+  });
+  const looseTop = PAD + 10 + maxRows * ROW + 50;
+  const perRow = Math.max(cols.length, 4);
+  loose.forEach((m, i) => pos[m] = { x: PAD + (i % perRow) * colW(), y: looseTop + Math.floor(i / perRow) * ROW });
+  const width = PAD * 2 + Math.max(cols.length, perRow) * colW() - (colW() - W);
+  const height = loose.length ? looseTop + Math.ceil(loose.length / perRow) * ROW + PAD : looseTop;
+  return { imp, E, loose, looseTop, width, height };
+}
+
+function cubicMid(p0, p1, p2, p3) { const t = .5, u = .5; return [u*u*u*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t*t*t*p3[0], u*u*u*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t*t*t*p3[1]]; }
+
+function edgePath(a, b) {
+  const A = pos[a], B = pos[b];
+  const ac = [A.x + W / 2, A.y + H / 2], bc = [B.x + W / 2, B.y + H / 2];
+  let p0, p3, c1, c2;
+  if (Math.abs(ac[0] - bc[0]) > W) {
+    const dir = bc[0] > ac[0] ? 1 : -1;
+    p0 = [ac[0] + dir * W / 2, ac[1]];
+    p3 = [bc[0] - dir * W / 2, bc[1]];
+    const dx = (p3[0] - p0[0]) / 2;
+    c1 = [p0[0] + dx, p0[1]]; c2 = [p3[0] - dx, p3[1]];
+  } else {
+    const dir = bc[1] > ac[1] ? 1 : -1;
+    p0 = [ac[0] + 30, ac[1] + dir * H / 2];
+    p3 = [bc[0] + 30, bc[1] - dir * H / 2];
+    c1 = [p0[0] + 40, p0[1] + dir * 18]; c2 = [p3[0] + 40, p3[1] - dir * 18];
+  }
+  return { d: `M${p0} C${c1} ${c2} ${p3}`, mid: cubicMid(p0, c1, c2, p3) };
+}
+
+function renderMap() {
+  const L = layout();
+  const svg = $("#map");
+  svg.setAttribute("viewBox", `0 0 ${L.width} ${L.height}`);
+  svg.setAttribute("width", L.width);
+  svg.setAttribute("height", L.height);
+  let out = `<defs>
+    <marker id="ah-imp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9aa4b1"/></marker>
+    <marker id="ah-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fa8"/></marker>
+  </defs>`;
+  const touches = (a, b) => !selected || a === selected || b === selected;
+  const looseLabel = mode === "imp" ? "Not imported by anything in the package. Each is exercised by its own test file."
+                                     : "Not on the data path through run_pipeline.";
+  if (L.loose.length) out += `<text class="grp-label" x="${PAD}" y="${L.looseTop - 14}">${looseLabel}</text>`;
+  if (mode === "imp") for (const [a, b] of L.imp) {
+    const p = edgePath(a, b);
+    out += `<path class="edge imp${touches(a, b) ? "" : " faded"}" d="${p.d}" marker-end="url(#ah-imp)"><title>${a} imports ${b}: ${D.modules[a].imports[b].join(", ")}</title></path>`;
+  }
+  let labels = "";
+  if (mode === "flow") for (const e of D.flow) {
+    const p = edgePath(e.from, e.to);
+    const f = touches(e.from, e.to) ? "" : " faded";
+    out += `<path class="edge flow${f}" d="${p.d}" marker-end="url(#ah-flow)"><title>${e.from} → ${e.to}: ${e.vars.join(", ")}</title></path>`;
+    const w = Math.max(...e.vars.map(v => v.length)) * 6.4 + 8, lh = 13, h = e.vars.length * lh + 3;
+    const top = p.mid[1] - h / 2;
+    labels += `<g class="elabel${f}"><rect x="${p.mid[0] - w / 2}" y="${top}" width="${w}" height="${h}" rx="3"/>${e.vars.map((v, i) =>
+      `<text x="${p.mid[0]}" y="${top + 11.5 + i * lh}" text-anchor="middle">${esc(v)}</text>`).join("")}</g>`;
+  }
+  out += labels;
+  for (const [m, p] of Object.entries(pos)) {
+    const d = D.modules[m];
+    const nf = d.symbols.filter(s => s.kind === "function").length, nc = d.symbols.filter(s => s.kind === "class").length;
+    const sub = [nf && `${nf} function${nf > 1 ? "s" : ""}`, nc && `${nc} class${nc > 1 ? "es" : ""}`].filter(Boolean).join(" · ") || "entry point";
+    out += `<g class="node${BRANCH.has(m) ? " branch" : ""}${m === selected ? " sel" : ""}" data-mod="${m}" tabindex="0" role="button" aria-label="${m}.py">
+      <rect x="${p.x}" y="${p.y}" width="${W}" height="${H}" rx="6"/>
+      <text class="nm" x="${p.x + 12}" y="${p.y + 21}">${esc(m)}.py</text>
+      <text class="sub" x="${p.x + 12}" y="${p.y + 38}">${sub}</text></g>`;
+  }
+  svg.innerHTML = out;
+  svg.querySelectorAll(".node").forEach(n => {
+    n.addEventListener("click", () => selectModule(n.dataset.mod));
+    n.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); selectModule(n.dataset.mod); } });
+  });
+}
+
+function renderOverview() {
+  const mods = Object.values(D.modules);
+  const nf = mods.reduce((s, m) => s + m.symbols.filter(x => x.kind === "function").length, 0);
+  const nc = mods.reduce((s, m) => s + m.symbols.filter(x => x.kind === "class").length, 0);
+  $("#mod-detail").innerHTML = `<h2>Click a module</h2>
+    <p class="muted">${mods.length} modules, ${nf} public functions and ${nc} classes, ${mods.reduce((s, m) => s + m.lines, 0)} lines in total.</p>
+    <h3>Data flow through the pipeline</h3>
+    <dl class="kv">${D.flow.map(e => `<dt>${modLink(e.from)}</dt><dd>→ ${modLink(e.to)} <span class="muted small">${esc(e.vars.join(", "))}</span></dd>`).join("")}</dl>
+    <p class="small muted" style="margin-top:12px">Traced by scripts/gen_architecture.py: it follows each variable from the stage call that made it to the stage call that uses it.</p>`;
+}
+
+function sigHtml(name, sig) { return `<b>${esc(name)}</b>${esc(sig)}`; }
+
+function selectModule(mod, sym) {
+  if (!D.modules[mod]) return;
+  selected = mod;
+  renderMap();
+  const d = D.modules[mod];
+  const flowIn = D.flow.filter(e => e.to === mod), flowOut = D.flow.filter(e => e.from === mod);
+  const imps = Object.entries(d.imports);
+  let h = `<div class="file-title">${esc(d.file)}</div><p class="muted">${esc(d.doc)}</p><p>${tags(mod)}</p>
+    <dl class="kv">
+      <dt>Design notes</dt><dd>${d.design.length ? d.design.map(s => `<a href="DESIGN.md#${esc(s.anchor)}">${esc(s.title || s.anchor)}</a>`).join("<br>") : '<span class="muted">none</span>'}</dd>
+      <dt>Tests</dt><dd>${d.tests.length ? d.tests.map(t => `<a href="../tests/${esc(t)}"><code>tests/${esc(t)}</code></a>`).join("<br>") : '<span class="muted">none directly</span>'}</dd>
+      <dt>Imports</dt><dd>${imps.length ? imps.map(([m, n]) => `${modLink(m)} <span class="muted small">${esc(n.join(", "))}</span>`).join("<br>") : '<span class="muted">nothing from the package</span>'}</dd>
+      <dt>Imported by</dt><dd>${(importers[mod] || []).map(modLink).join(", ") || '<span class="muted">nothing</span>'}</dd>
+      <dt>Data in</dt><dd>${flowIn.map(e => `${esc(e.vars.join(", "))} <span class="muted">from</span> ${modLink(e.from)}`).join("<br>") || '<span class="muted">—</span>'}</dd>
+      <dt>Data out</dt><dd>${flowOut.map(e => `${esc(e.vars.join(", "))} <span class="muted">to</span> ${modLink(e.to)}`).join("<br>") || '<span class="muted">—</span>'}</dd>
+      <dt>Stdlib</dt><dd class="mono small">${esc(d.stdlib.join(", ") || "—")}</dd>
+      <dt>Size</dt><dd>${d.lines} lines</dd>
+    </dl>
+    <h3>Public API</h3>`;
+  for (const s of d.symbols) {
+    h += `<div class="sym" id="sym-${mod}-${s.name}"><span class="lineno">line ${s.line}</span>`;
+    if (s.kind === "function") {
+      h += `<div class="sig">${sigHtml(s.name, s.signature)}</div>${s.doc ? `<div class="doc">${esc(s.doc)}</div>` : ""}`;
+    } else {
+      const deco = s.decorators.map(x => "@" + x).join(" ");
+      h += `<div class="sig">${deco ? `<span class="muted">${esc(deco)}</span><br>` : ""}class <b>${esc(s.name)}</b>${s.bases.length ? esc("(" + s.bases.join(", ") + ")") : ""}</div>
+        ${s.doc ? `<div class="doc">${esc(s.doc)}</div>` : ""}
+        <div class="members">${s.fields.map(f => `<div>${esc(f.name)}: <span class="muted">${esc(f.type)}</span></div>`).join("")}
+        ${s.methods.map(mm => `<div id="sym-${mod}-${s.name}-${mm.name}">${mm.property ? '<span class="muted">@property </span>' : ""}${sigHtml(mm.name, mm.signature)}</div>${mm.doc ? `<div class="doc">${esc(mm.doc)}</div>` : ""}`).join("")}</div>`;
+    }
+    h += `</div>`;
+  }
+  if (d.constants.length) {
+    h += `<h3>Constants</h3>` + d.constants.map(c => `<div class="sym" id="sym-${mod}-${c.name}"><span class="lineno">line ${c.line}</span><div class="sig"><b>${esc(c.name)}</b> = ${esc(c.value)}</div></div>`).join("");
+  }
+  const panel = $("#mod-detail");
+  panel.innerHTML = h;
+  panel.scrollTop = 0;
+  if (sym) {
+    const el = document.getElementById(`sym-${mod}-${sym}`);
+    if (el) { el.classList.add("flash"); el.scrollIntoView({ block: "center" }); setTimeout(() => el.classList.remove("flash"), 1400); }
+  }
+}
+
+/* ======================================================================
+   Walkthrough
+   ====================================================================== */
+
+let stepIdx = 0;
+const keyOf = r => `${r.source}#${r.seq}`;
+const FEAT = "unit-101#412";
+
+function renderBytes() {
+  const b = S.featured.hex.split(" ");
+  const p = S.featured.packet, r = S.readings[3];
+  const w0 = parseInt(b[0] + b[1], 16), w1 = parseInt(b[2] + b[3], 16);
+  const bin = (n, w) => n.toString(2).padStart(w, "0");
+  const w0b = bin(w0, 16), w1b = bin(w1, 16);
+  const segs = [
+    [0, 2, `<b>version</b> ${p.version} · <b>type</b> ${p.packet_type} · <b>sec. hdr</b> ${py(p.has_secondary_header)} · <b>APID</b> ${p.apid}`,
+      `${w0b.slice(0, 3)} ${w0b[3]} ${w0b[4]} ${w0b.slice(5)}`],
+    [2, 4, `<b>seq flags</b> ${p.sequence_flags} · <b>seq count</b> ${p.sequence_count}`, `${w1b.slice(0, 2)} ${w1b.slice(2)}`],
+    [4, 6, `<b>length − 1</b> = ${parseInt(b[4] + b[5], 16)} → ${parseInt(b[4] + b[5], 16) + 1} data bytes`, ""],
+    [6, 14, `<b>ts</b> float64 = ${fmtNum(r.ts)}`, ""],
+    [14, 18, `<b>temp_c</b> float32 = ${fmtNum(r.channels.temp_c)}`, ""],
+    [18, 22, `<b>current_a</b> float32 = ${fmtNum(r.channels.current_a)}`, ""],
+  ];
+  let h = `<div class="hexrow">${segs.map(([a, z, what, bits]) => `<div class="hexseg"><div class="bytes">${b.slice(a, z).join(" ")}</div>
+    <div class="what">bytes ${a}–${z - 1}: ${what}${bits ? `<div class="bin">${bits}</div>` : ""}</div></div>`).join("")}</div>`;
+  const delivered = {};
+  const gapMissing = S.gaps.flatMap(g => Array.from({ length: g.missing }, (_, i) => `${g.source}#${g.after_seq + 1 + i}`));
+  const reorderMoved = new Set(S.reorder.in.filter((k, i) => S.reorder.out[i] !== k));
+  h += `<h3>Arrival order on the ground</h3><div class="scroll-x"><table class="data"><tr><th>#</th><th>source</th><th>seq</th><th>ts</th><th>temp_c</th><th>what happens</th></tr>`;
+  S.arrivals.forEach((a, i) => {
+    const k = `unit-${String(a.apid).padStart(3, "0")}#${a.seq}`;
+    delivered[k] = (delivered[k] || 0) + 1;
+    let what = "";
+    if (delivered[k] > 1) what = "duplicate delivery";
+    else if (reorderMoved.has(k) && k === "unit-101#413") what = "arrives late, after #414";
+    else if (k === "unit-100#1") what = "first packet after 11 s of silence";
+    h += `<tr class="${k === FEAT && delivered[k] === 1 ? "hl" : ""}"><td>${i + 1}</td><td>unit-${String(a.apid).padStart(3, "0")}</td><td>${a.seq}</td><td>${fmtNum(a.ts)}</td><td>${fmtNum(a.temp_c)}</td><td class="text">${what}</td></tr>`;
+  });
+  gapMissing.forEach(k => { const [src, seq] = k.split("#"); h += `<tr><td>–</td><td>${src}</td><td>${seq}</td><td></td><td></td><td class="text">lost on the link, never arrives</td></tr>`; });
+  return h + `</table></div>`;
+}
+
+function renderSplit() {
+  const s = S.split;
+  return `<p>The stream is ${S.stream_bytes} bytes. Suppose the first read() returns ${s.chunk} bytes:</p>
+    <table class="data"><tr><th>read</th><th>packets out</th><th>tail kept</th></tr>
+      <tr><td>1st, ${s.chunk} bytes</td><td>${s.first_read_packets}</td><td>${s.tail_bytes} bytes (part of the last packet)</td></tr>
+      <tr><td>2nd, tail + ${S.stream_bytes - s.chunk} bytes</td><td>${s.second_read_packets}</td><td>${s.tail_after} bytes</td></tr></table>
+    <h3>#412 after decode_ccsds_packet</h3>${pre(S.featured.packet)}`;
+}
+
+function renderReadings() {
+  return `<h3>#412 as a Reading</h3>${pre(S.readings[3])}<h3>All readings, in arrival order</h3>
+    <div class="scroll-x"><table class="data"><tr><th>source</th><th>seq</th><th>ts</th><th>temp_c</th><th>current_a</th></tr>
+    ${S.readings.map((r, i) => `<tr class="${i === 3 ? "hl" : ""}"><td>${r.source}</td><td>${r.seq}</td><td>${fmtNum(r.ts)}</td><td>${fmtNum(r.channels.temp_c)}</td><td>${fmtNum(r.channels.current_a)}</td></tr>`).join("")}
+    </table></div>`;
+}
+
+function renderDedupe() {
+  const keep = {}; S.dedupe.out.forEach(k => keep[k] = (keep[k] || 0) + 1);
+  const seen = {};
+  const rows = S.readings.map(r => { const k = keyOf(r); seen[k] = (seen[k] || 0) + 1; return [k, seen[k] > keep[k]]; });
+  return `<table class="data"><tr><th>reading</th><th>result</th></tr>${rows.map(([k, d]) =>
+    `<tr class="${k === FEAT ? "hl" : ""}"><td>${k}</td><td>${d ? '<span class="pill drop">dropped: duplicate</span>' : '<span class="pill ok">kept</span>'}</td></tr>`).join("")}</table>
+    <p class="small muted">Returned: ${S.dedupe.out.length} readings and dropped = ${S.dedupe.dropped}.</p>`;
+}
+
+function renderReorder() {
+  const col = (list, other) => list.map((k, i) => `<tr class="${k === FEAT ? "hl" : ""}"><td>${i + 1}</td><td>${k}${other[i] !== k ? ' <span class="pill yellow">moved</span>' : ""}</td></tr>`).join("");
+  return `<div class="cols2"><div><h3>In (arrival order)</h3><table class="data">${col(S.reorder.in, S.reorder.in)}</table></div>
+    <div><h3>Out (event-time order)</h3><table class="data">${col(S.reorder.out, S.reorder.in)}</table></div></div>
+    <p class="small muted">Returned too_late = ${S.reorder.too_late}.</p>`;
+}
+
+function renderGaps() {
+  const bySrc = {};
+  S.reorder.out.forEach(k => { const [s, q] = k.split("#"); (bySrc[s] ||= []).push(+q); });
+  const miss = new Set(S.gaps.flatMap(g => Array.from({ length: g.missing }, (_, i) => `${g.source}#${g.after_seq + 1 + i}`)));
+  let h = "";
+  for (const [src, seqs] of Object.entries(bySrc)) {
+    const all = [];
+    for (let q = Math.min(...seqs); q <= Math.max(...seqs); q++) all.push(q);
+    h += `<div class="seqline"><span class="lbl">${src}</span>${all.map(q => {
+      const k = `${src}#${q}`;
+      return miss.has(k) ? `<span class="s miss" title="lost">${q}</span>` : `<span class="s${k === FEAT ? " hl" : ""}">${q}</span>`;
+    }).join("")}</div>`;
+  }
+  return h + `<h3>Returned</h3>${pre(S.gaps)}`;
+}
+
+function renderLimits() {
+  const lim = S.defaults.limits.temp_c;
+  const rows = S.classified.filter(c => c.key.startsWith("unit-101"));
+  return `<h3>temp_c limits (run_pipeline default)</h3>${pre(lim)}
+    <table class="data"><tr><th>reading</th><th>temp_c</th><th>classify</th></tr>${rows.map(c =>
+      `<tr class="${c.key === FEAT ? "hl" : ""}"><td>${c.key}</td><td>${fmtNum(c.temp_c)}</td><td><span class="pill ${c.level}">${c.level}</span></td></tr>`).join("")}</table>
+    <h3>Returned</h3>${pre(S.violations)}`;
+}
+
+function renderSilences() {
+  return `<h3>find_silences per unit</h3>${pre(S.silences)}<h3>reliability_stats for unit-100</h3>${pre(S.reliability["unit-100"])}`;
+}
+
+function renderEvents() {
+  return `<h3>Events</h3>${pre(S.events.map(py).join("\n"))}
+    <h3>summarize_events(events, by=('code',))</h3><table class="data"><tr><th>code</th><th>count</th><th>units</th><th>first ts</th><th>worst severity</th></tr>
+    ${S.summary.map(s => `<tr class="${s.key.items[0] === "temp_c_red" ? "hl" : ""}"><td>${s.key.items[0]}</td><td>${s.count}</td><td>${s.units}</td><td>${fmtNum(s.first_ts)}</td><td>${s.worst_severity}</td></tr>`).join("")}</table>`;
+}
+
+function renderDb() {
+  return `<h3>Rows for #412 in the readings table</h3><table class="data"><tr><th>run_id</th><th>source</th><th>channel</th><th>ts</th><th>value</th></tr>
+    ${S.db.rows.map(r => `<tr>${r.items.map(v => `<td>${esc(fmtNum(v))}</td>`).join("")}</tr>`).join("")}</table>
+    <h3>First load</h3>${pre(S.db.first)}<h3>Same run loaded again</h3>${pre(S.db.second)}`;
+}
+
+function renderStepList() {
+  $("#step-list").innerHTML = STEPS.map((s, i) => `<li><button type="button" data-i="${i}"${i === stepIdx ? ' aria-current="step"' : ""}><span class="n">${i + 1}</span><span>${esc(s.title)}</span></button></li>`).join("");
+  $("#step-list").querySelectorAll("button").forEach(b => b.addEventListener("click", () => goStep(+b.dataset.i)));
+}
+
+function goStep(i) {
+  stepIdx = Math.max(0, Math.min(STEPS.length - 1, i));
+  const s = STEPS[stepIdx];
+  $("#step").innerHTML = `
+    <div class="step-nav"><span class="count">Step ${stepIdx + 1} of ${STEPS.length}</span>
+      <button class="btn" id="prev" ${stepIdx === 0 ? "disabled" : ""}>Previous</button>
+      <button class="btn primary" id="next" ${stepIdx === STEPS.length - 1 ? "disabled" : ""}>Next step</button></div>
+    <h2>${esc(s.title)}</h2>
+    <div class="refs">${s.refs.map(refLink).join("")}</div>
+    <p>${rich(s.text())}</p>
+    <div class="featured"><b>unit-101 #412:</b> ${rich(s.featured())}</div>
+    <h3>What can happen here</h3><ul class="plain">${s.can.map(c => `<li>${rich(c)}</li>`).join("")}</ul>
+    <h3>Data at this point</h3>${s.data()}`;
+  $("#prev").addEventListener("click", () => goStep(stepIdx - 1));
+  $("#next").addEventListener("click", () => goStep(stepIdx + 1));
+  renderStepList();
+}
+document.addEventListener("keydown", e => {
+  if ($("#view-walk").hidden || e.target.closest("input, select, textarea")) return;
+  if (e.key === "ArrowRight") goStep(stepIdx + 1);
+  if (e.key === "ArrowLeft") goStep(stepIdx - 1);
+});
+
+/* ======================================================================
+   CAN frame
+   ====================================================================== */
+
+let fd = false, dlc = 8, fieldSel = "id";
+const DLC = Object.fromEntries(D.dlc);
+const GROUP_TINT = { SOF: "var(--tint2)", Arbitration: "var(--tint1)", Control: "var(--tint2)", Data: "var(--tint1)", CRC: "var(--tint2)", ACK: "var(--tint1)", EOF: "var(--tint2)" };
+const EXAMPLE_CLASSIC = [0x00, 0x90, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00];
+
+function nbytes() { return fd ? DLC[dlc] : Math.min(dlc, 8); }
+function frameFields() {
+  const n = nbytes();
+  const F = [["sof", "SOF", "SOF", "0"], ["id", "ID", "Arbitration", (0x123).toString(2).padStart(11, "0")]];
+  if (!fd) F.push(["rtr", "RTR", "Arbitration", "0"], ["ide", "IDE", "Control", "0"], ["r0", "r0", "Control", "0"]);
+  else F.push(["rrs", "RRS", "Arbitration", "0"], ["ide", "IDE", "Control", "0"], ["fdf", "FDF", "Control", "1"],
+              ["res", "res", "Control", "0"], ["brs", "BRS", "Control", "1"], ["esi", "ESI", "Control", "0"]);
+  F.push(["dlc", "DLC", "Control", dlc.toString(2).padStart(4, "0")], ["data", `Data (${n} byte${n === 1 ? "" : "s"})`, "Data", null]);
+  if (fd) F.push(["sbc", "SBC", "CRC", "    "]);
+  F.push(["crc", "CRC", "CRC", " ".repeat(fd ? (n > 16 ? 21 : 17) : 15)], ["crcdel", "DEL", "CRC", "1"],
+         ["ack", "ACK", "ACK", "0"], ["ackdel", "DEL", "ACK", "1"], ["eof", "EOF", "EOF", "1111111"]);
+  return F.map(([k, label, group, bits]) => ({ k, label, group, bits }));
+}
+
+function renderStrip() {
+  const F = frameFields(), n = nbytes();
+  const width = f => f.bits === null ? Math.max(n, 1) * 33 + 1 : f.bits.length * 19 + 1;
+  const groups = [];
+  F.forEach(f => { const g = groups[groups.length - 1]; if (g && g.name === f.group) g.w += width(f) + 2; else groups.push({ name: f.group, w: width(f) + 2 }); });
+  const cells = f => f.bits === null
+    ? (n ? Array.from({ length: n }, (_, i) => `<span class="B">${(fd ? i : EXAMPLE_CLASSIC[i]).toString(16).padStart(2, "0")}<small>${i}</small></span>`).join("") : `<span class="B">–</span>`)
+    : [...f.bits].map(c => `<span class="b">${c.trim() || ""}</span>`).join("");
+  $("#strip").innerHTML = `<div class="grow">${groups.map(g => `<span class="g" style="width:${g.w - 2}px" title="${g.name}">${g.w < 44 ? "" : g.name}</span>`).join("")}</div>
+    <div class="frow">${F.map(f => `<button type="button" class="field${f.k === fieldSel ? " sel" : ""}" data-k="${f.k}" style="--g:${GROUP_TINT[f.group]}" aria-label="${esc(CAN_FIELDS[f.k].name)}">
+      <span class="fl" style="width:${width(f)}px">${esc(f.label)}</span><span class="cells">${cells(f)}</span></button>`).join("")}</div>
+    <div class="small muted" style="margin-top:6px">${F.length} fields · ${F.reduce((s, f) => s + (f.bits === null ? n * 8 : f.bits.length), 0)} bits before stuffing</div>`;
+  $("#strip").querySelectorAll(".field").forEach(b => b.addEventListener("click", () => { fieldSel = b.dataset.k; renderStrip(); renderField(); }));
+}
+
+function renderField() {
+  if (!frameFields().some(f => f.k === fieldSel)) fieldSel = "id";
+  const f = CAN_FIELDS[fieldSel], bits = frameFields().find(x => x.k === fieldSel);
+  const nb = bits.bits === null ? `${nbytes() * 8} bits (${nbytes()} bytes)` : `${bits.bits.length} bit${bits.bits.length > 1 ? "s" : ""}`;
+  let h = `<h2>${esc(f.name)} <span class="muted small">· ${nb}</span></h2><p>${rich(f.text)}</p><h3>Read by</h3>`;
+  if (f.hw) h += `<p>The CAN controller hardware. Nothing in fleetwatch reads this field.</p>`;
+  if (f.reads && f.reads.length) h += `<p>${f.reads.map(refLink).join(", ")}${f.readsNote ? " " + rich(f.readsNote) : ""}</p>`;
+  if (f.related) h += `<p class="small">Related: ${f.related.map(refLink).join(", ")} ${rich(f.relatedNote)}</p>`;
+  if (f.table) {
+    h += `<h3>DLC to bytes (from decode.can_fd_dlc_to_len)</h3><div class="scroll-x"><table class="data"><tr><th>DLC</th>${D.dlc.map(([d]) => `<td>${d}</td>`).join("")}</tr>
+      <tr><th>CAN FD</th>${D.dlc.map(([d, n]) => `<td style="${d === dlc && fd ? "background:var(--accent-soft)" : ""}">${n}</td>`).join("")}</tr>
+      <tr><th>Classic</th>${D.dlc.map(([d]) => `<td style="${d === dlc && !fd ? "background:var(--accent-soft)" : ""}">${Math.min(d, 8)}</td>`).join("")}</tr></table></div>`;
+  }
+  if (f.usages) {
+    h += DATA_USAGES.map(u => `<div class="usage"><b>${esc(u.title)}</b>
+      ${u.map ? `<div class="bytemap">${u.map.map(c => Array.isArray(c) ? `<span class="k">${esc(c[0])}</span>` : `<span>${esc(c)}</span>`).join("")}</div>` : ""}
+      <div class="small">${rich(u.text)}</div><div class="refs" style="margin:4px 0 0">${u.refs.map(refLink).join("")}</div></div>`).join("");
+  }
+  $("#field-detail").innerHTML = h;
+}
+
+function renderDlcSelect() {
+  const max = fd ? 15 : 8;
+  if (dlc > max) dlc = max;
+  $("#dlc").innerHTML = Array.from({ length: max + 1 }, (_, d) => `<option value="${d}"${d === dlc ? " selected" : ""}>${d} → ${fd ? DLC[d] : d} bytes</option>`).join("");
+}
+function setFormat(isFd) {
+  fd = isFd;
+  $("#fmt-classic").setAttribute("aria-pressed", String(!fd));
+  $("#fmt-fd").setAttribute("aria-pressed", String(fd));
+  if (fd && dlc === 8) dlc = 13;
+  renderDlcSelect(); renderStrip(); renderField();
+}
+$("#fmt-classic").addEventListener("click", () => setFormat(false));
+$("#fmt-fd").addEventListener("click", () => setFormat(true));
+$("#dlc").addEventListener("change", e => { dlc = +e.target.value; renderStrip(); renderField(); });
+
+/* ====================================================================== */
+
+function setMode(m) {
+  mode = m;
+  $("#mode-imp").setAttribute("aria-pressed", String(m === "imp"));
+  $("#mode-flow").setAttribute("aria-pressed", String(m === "flow"));
+  $("#mode-hint").textContent = m === "imp" ? "Grey arrow: importer → imported." : "Blue arrow: what one stage hands to the next.";
+  renderMap();
+}
+$("#mode-imp").addEventListener("click", () => setMode("imp"));
+$("#mode-flow").addEventListener("click", () => setMode("flow"));
+$("#map").addEventListener("click", e => { if (!e.target.closest(".node")) { selected = null; renderMap(); renderOverview(); } });
+$("#walk-lede").textContent = WALK_LEDE.replace(/\s+/g, " ");
+renderLayers();
+setMode("imp");
+renderOverview();
+goStep(0);
+renderDlcSelect(); renderStrip(); renderField();
+show(location.hash.slice(1) || "layers");
+</script>
+</body>
+</html>

@@ -52,6 +52,18 @@ pytest
 python -m fleetwatch --help
 ```
 
+## Architecture map
+
+Open `docs/architecture.html` in a browser (double-click works, no server or network needed). It has four views: the layers from bits up to the fleet, a clickable code map of imports and data flow, a step-by-step walkthrough of one packet from raw bytes to a database row, and a CAN frame you can click field by field.
+
+The data in the page is generated from the code. After changing a module, run:
+
+```
+python scripts/gen_architecture.py
+```
+
+`tests/test_architecture.py` fails if the page is out of date or refers to a function that no longer exists.
+
 ## Practice mode
 
 Blank out any function and reimplement it against the tests:

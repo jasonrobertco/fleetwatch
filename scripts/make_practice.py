@@ -30,6 +30,7 @@ EXERCISES = {
     "uds.py": ["parse_uds_response", "compute_key", "SecurityAccessServer.request_seed",
                "SecurityAccessServer.send_key"],
     "secoc.py": ["SecOcSender.protect", "SecOcReceiver.verify", "SecOcReceiver.resync"],
+    "firmware.py": ["sign_manifest", "verify_update"],
     "ordering.py": ["dedupe", "reorder", "find_sequence_gaps"],
     "limits.py": ["classify", "detect_violations"],
     "reliability.py": ["find_stale_sources", "find_silences", "merge_intervals",

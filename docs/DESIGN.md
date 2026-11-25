@@ -326,6 +326,30 @@ bytes ─► split_packets ─► decode ─► dedupe ─► reorder ─► seq
 
 ---
 
+## 15. Firmware update
+
+`sign_manifest`, `verify_update` in `firmware.py`
+
+**Problem.** An ECU should only run firmware its manufacturer built, and an attacker (or a bad rollout) should not be able to put it back on a version with a known vulnerability.
+
+**Approach.** An update is an image plus a manifest (version, SHA-256 of the image, signature). `verify_update` returns an enum naming the first failing check: bad signature, bad manifest, rollback, not newer, hash mismatch, or OK. The signature is an HMAC over the canonical JSON of the manifest (sorted keys, no whitespace, so both sides hash the same bytes). It is a stand-in: a real device holds only a public key and verifies an asymmetric signature (ECDSA, Ed25519), so a device compromise does not hand out the ability to sign updates. HMAC needs the same secret on both sides.
+
+**Edge cases.**
+- Order matters. The signature is verified first, because until it passes the version and hash in the manifest are just attacker-supplied text. Checking the version before the signature would let an unsigned manifest decide what happens next. After that: field types, then the cheap integer checks, and the SHA-256 of the whole image last, since hashing megabytes is the expensive step and does nothing useful if the manifest is already unacceptable.
+- The manifest signs the image hash, not the image. One short signature covers an image of any size, and the hash check binds the two. Both are needed: a valid signature with a different image fails on the hash, and a valid image with an edited manifest fails on the signature.
+- Anti-rollback: `rollback_floor` models a monotonic counter in fuses or OTP memory, raised after each update. Version below the floor is refused even with a perfect signature, because old signed firmware is exactly what an attacker wants to reinstall. Counters that only go up are the point; software flags can be reset.
+- Signed but malformed manifests (missing version, a string where an int goes, a bool) are BAD_MANIFEST. Python treats `True` as an int, so booleans are excluded explicitly.
+- Version equal to the installed one is NOT_NEWER here. A recovery tool that reflashes the same version would need a separate, explicit path.
+- Comparisons use `hmac.compare_digest`, which does not matter for a public hash but keeps one habit for everything secret.
+
+**Chain of trust.** Secure boot starts with an immutable boot ROM that holds a root public key (or its hash, in fuses). The ROM verifies the first-stage bootloader's signature before running it; that bootloader verifies the next stage, and so on up to the application. Each link is verified by the one before it, so trust flows from the one thing that cannot be modified. An update process is the same check repeated at install time: the new image is accepted only if a boot-time check would accept it, so a device can never be updated into a state it would refuse to boot.
+
+**At scale.** Updates are staged: install into the inactive bank, verify, switch, and fall back if the new image fails to boot. Signing keys live in an HSM, with a separate key per stage so a leak is contained, and a revocation path for compromised keys that goes through the same monotonic counters.
+
+**In one line.** "Verify the signature before trusting any field of what it signs, and refuse old signed versions, because 'authentic' and 'current' are separate questions."
+
+---
+
 ## What I'd build next
 
 1. Hysteresis in limits and time-based persistence.

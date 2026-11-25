@@ -1,0 +1,54 @@
+# fleetwatch
+
+Telemetry ingestion and fleet health monitoring in plain Python. It decodes CCSDS packets from a simulated fleet, cleans up a lossy link (duplicates, reordering, lost packets), detects limit violations and silent units, computes MTBF, MTTR and availability, summarizes events, and loads everything into SQLite idempotently.
+
+Each stage is one function with its own tests and a design write-up in [docs/DESIGN.md](docs/DESIGN.md) covering edge cases and what changes at production scale.
+
+```
+$ python -m fleetwatch --units 20 --minutes 30 --seed 7 --db fleet.db
+packets 35779  duplicates dropped 184  too late 0  lost (seq gaps) 345
+
+events by code
+  silent         count    1  units   1  worst sev 2
+  temp_c_red     count    1  units   1  worst sev 2
+  packet_loss    count  341  units  20  worst sev 1
+...
+units below 100% availability
+  unit-100  avail 96.61%  failures 1  MTTR 61s  MTBF 1738s
+
+fleet MTBF 35919s
+db: inserted 71190, skipped 0
+```
+
+Run it again with the same `--db` and the load is a no-op: `inserted 0, skipped 71190`.
+
+## Stages
+
+| Stage | Function | Question it answers |
+|---|---|---|
+| Decode | `decode_ccsds_packet`, `split_packets`, `decode_can_signal` | How do you get packets out of a byte stream? |
+| Ordering | `dedupe`, `reorder`, `find_sequence_gaps` | What if packets arrive twice, late, or not at all? |
+| Limits | `detect_violations` | How do you flag bad values without alerting on noise? |
+| Reliability | `find_silences`, `reliability_stats`, `fleet_mtbf` | Which units went down, and what's the MTBF? |
+| Aggregate | `summarize_events` | Thousands of errors across a fleet. Which matter? |
+| Store | `ingest_run` | How do you make an upload safe to retry? |
+| Backpressure | `simulate_backpressure` | What happens when data arrives faster than you can process it? |
+
+## Run
+
+Python 3.10+, no dependencies outside the standard library. Tests use pytest.
+
+```
+pip install pytest
+pytest
+python -m fleetwatch --help
+```
+
+## Practice mode
+
+Blank out any function and reimplement it against the tests:
+
+```
+python scripts/make_practice.py reorder find_sequence_gaps
+PRACTICE=1 pytest tests/test_ordering.py
+```

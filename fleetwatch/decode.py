@@ -100,15 +100,65 @@ def decode_can_signal(
     scale: float = 1.0,
     offset: float = 0.0,
     signed: bool = False,
+    byte_order: str = "little",
 ) -> float:
-    """Pull one Intel (little-endian) signal out of a CAN frame, DBC style.
+    """Pull one signal out of a CAN frame, DBC style.
 
-    physical = raw * scale + offset. start_bit is the signal's least
-    significant bit, counting from bit 0 of byte 0.
+    physical = raw * scale + offset.
+
+    byte_order="little" (Intel): start_bit is the signal's least significant
+    bit, counting from bit 0 of byte 0.
+
+    byte_order="big" (Motorola): start_bit is the signal's most significant
+    bit, numbered byte * 8 + bit_in_byte with bit 7 the top of the byte. Walk
+    downward through the byte, then jump to bit 7 of the next byte.
     """
-    if length < 1 or start_bit < 0 or start_bit + length > len(data) * 8:
+    if byte_order not in ("little", "big"):
+        raise ValueError(f"byte_order must be 'little' or 'big', got {byte_order!r}")
+    if length < 1 or start_bit < 0:
         raise ValueError("signal does not fit in the frame")
-    raw = (int.from_bytes(data, "little") >> start_bit) & ((1 << length) - 1)
+    if byte_order == "little":
+        if start_bit + length > len(data) * 8:
+            raise ValueError("signal does not fit in the frame")
+        raw = (int.from_bytes(data, "little") >> start_bit) & ((1 << length) - 1)
+    else:
+        raw = _motorola_raw(data, start_bit, length)
     if signed and raw & (1 << (length - 1)):
         raw -= 1 << length  # two's complement
     return raw * scale + offset
+
+
+def _motorola_raw(data: bytes, start_bit: int, length: int) -> int:
+    """Collect `length` bits MSB-first following the DBC sawtooth order."""
+    byte, bit = divmod(start_bit, 8)
+    raw = 0
+    for _ in range(length):
+        if byte >= len(data):
+            raise ValueError("signal does not fit in the frame")
+        raw = (raw << 1) | ((data[byte] >> bit) & 1)
+        if bit == 0:
+            byte, bit = byte + 1, 7  # sawtooth: jump to the top of the next byte
+        else:
+            bit -= 1
+    return raw
+
+
+# CAN FD payload sizes above 8 bytes are not linear in the 4-bit DLC.
+_FD_LENGTHS = (0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64)
+
+
+def can_fd_dlc_to_len(dlc: int) -> int:
+    """Payload bytes for a CAN FD data length code (0-15)."""
+    if not 0 <= dlc <= 15:
+        raise ValueError(f"DLC out of range: {dlc}")
+    return _FD_LENGTHS[dlc]
+
+
+def len_to_can_fd_dlc(n: int) -> int:
+    """Smallest DLC whose frame fits n bytes; the sender pads up to that size."""
+    if not 0 <= n <= 64:
+        raise ValueError(f"payload length out of range: {n}")
+    for dlc, size in enumerate(_FD_LENGTHS):
+        if size >= n:
+            return dlc
+    raise AssertionError("unreachable")

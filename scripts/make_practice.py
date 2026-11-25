@@ -18,7 +18,8 @@ SRC = ROOT / "fleetwatch"
 DST = ROOT / "practice" / "fleetwatch"
 
 EXERCISES = {
-    "decode.py": ["decode_ccsds_packet", "split_packets", "decode_can_signal"],
+    "decode.py": ["decode_ccsds_packet", "split_packets", "decode_can_signal",
+                  "can_fd_dlc_to_len", "len_to_can_fd_dlc"],
     "ordering.py": ["dedupe", "reorder", "find_sequence_gaps"],
     "limits.py": ["classify", "detect_violations"],
     "reliability.py": ["find_stale_sources", "find_silences", "merge_intervals",

@@ -714,6 +714,191 @@ select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var
    ],
    "lines": 36
   },
+  "dbc": {
+   "file": "fleetwatch/dbc.py",
+   "doc": "Minimal DBC reader: BO_ (message) and SG_ (signal) lines, plus decoding.",
+   "imports": {
+    "decode": [
+     "decode_can_signal"
+    ]
+   },
+   "stdlib": [
+    "dataclasses",
+    "re"
+   ],
+   "symbols": [
+    {
+     "name": "Signal",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass(frozen=True)"
+     ],
+     "doc": "",
+     "line": 22,
+     "fields": [
+      {
+       "name": "name",
+       "type": "str"
+      },
+      {
+       "name": "start_bit",
+       "type": "int"
+      },
+      {
+       "name": "length",
+       "type": "int"
+      },
+      {
+       "name": "byte_order",
+       "type": "str"
+      },
+      {
+       "name": "signed",
+       "type": "bool"
+      },
+      {
+       "name": "scale",
+       "type": "float"
+      },
+      {
+       "name": "offset",
+       "type": "float"
+      },
+      {
+       "name": "minimum",
+       "type": "float"
+      },
+      {
+       "name": "maximum",
+       "type": "float"
+      },
+      {
+       "name": "unit",
+       "type": "str"
+      },
+      {
+       "name": "receivers",
+       "type": "tuple[str, ...]"
+      }
+     ],
+     "methods": []
+    },
+    {
+     "name": "Message",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass(frozen=True)"
+     ],
+     "doc": "",
+     "line": 37,
+     "fields": [
+      {
+       "name": "can_id",
+       "type": "int"
+      },
+      {
+       "name": "name",
+       "type": "str"
+      },
+      {
+       "name": "dlc",
+       "type": "int"
+      },
+      {
+       "name": "sender",
+       "type": "str"
+      },
+      {
+       "name": "signals",
+       "type": "tuple[Signal, ...]"
+      }
+     ],
+     "methods": []
+    },
+    {
+     "name": "Database",
+     "kind": "class",
+     "bases": [],
+     "decorators": [
+      "dataclass(frozen=True)"
+     ],
+     "doc": "",
+     "line": 46,
+     "fields": [
+      {
+       "name": "messages",
+       "type": "tuple[Message, ...]"
+      }
+     ],
+     "methods": [
+      {
+       "name": "by_id",
+       "signature": "(self, can_id: int) -> Message",
+       "doc": "",
+       "line": 49,
+       "property": false
+      },
+      {
+       "name": "by_name",
+       "signature": "(self, name: str) -> Message",
+       "doc": "",
+       "line": 55,
+       "property": false
+      }
+     ]
+    },
+    {
+     "name": "parse_dbc",
+     "kind": "function",
+     "signature": "(text: str) -> Database",
+     "doc": "Parse BO_/SG_ lines; every other DBC keyword is ignored.",
+     "line": 62
+    },
+    {
+     "name": "load_dbc",
+     "kind": "function",
+     "signature": "(path: str) -> Database",
+     "doc": "",
+     "line": 103
+    },
+    {
+     "name": "decode_message",
+     "kind": "function",
+     "signature": "(db: Database, can_id: int, data: bytes) -> dict[str, float]",
+     "doc": "Decode every signal of a message into physical values.",
+     "line": 108
+    }
+   ],
+   "constants": [
+    {
+     "name": "_BO",
+     "value": "re.compile('^BO_\\\\s+(\\\\d+)\\\\s+(\\\\w+)\\\\s*:\\\\s*(\\\\d+)\\\\s+(\\\\w+)')",
+     "line": 12
+    },
+    {
+     "name": "_SG",
+     "value": "re.compile('^\\\\s*SG_\\\\s+(\\\\w+)\\\\s*(\\\\w*)\\\\s*:\\\\s*(\\\\d+)\\\\|(\\\\d+)@([01])([+-])\\\\s*\\\\(\\\\s*([^,\\\\s]+)\\\\s*,\\\\s*([^)\\\\s]+)\\\\s*\\\\)\\\\s*\\\\[\\\\s*([^|\\\\s]+)\\\\s*\\\\|\\\\s*([^\\\\]\\\\s]+)\\\\s*\\\\]\\\\s*\\\\\"([^\\\\\"]*)\\\\\"\\\\s*(.*)$')",
+     "line": 13
+    },
+    {
+     "name": "_EXTENDED_FLAG",
+     "value": "2147483648",
+     "line": 18
+    }
+   ],
+   "design": [
+    {
+     "anchor": "16-dbc-as-the-single-source-of-truth",
+     "title": "16. DBC as the single source of truth"
+    }
+   ],
+   "tests": [
+    "test_dbc.py"
+   ],
+   "lines": 127
+  },
   "decode": {
    "file": "fleetwatch/decode.py",
    "doc": "Stage 1: bytes in, structured packets out.",
@@ -2641,6 +2826,7 @@ select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var
  "branch_only": [
   "can_bus",
   "crc",
+  "dbc",
   "diagnostics",
   "firmware",
   "isotp",

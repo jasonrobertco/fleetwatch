@@ -40,6 +40,7 @@ Run it again with the same `--db` and the load is a no-op: `inserted 0, skipped 
 | ISO-TP | `IsoTpReassembler`, `segment`, `build_flow_control` | How do messages longer than 8 bytes cross a CAN bus? |
 | UDS | `parse_uds_response`, `SecurityAccessServer` | How do you read diagnostic replies and unlock an ECU safely? |
 | SecOC | `SecOcSender`, `SecOcReceiver` | How do you authenticate bus messages and reject replays? |
+| DBC | `parse_dbc`, `decode_message` | How do you describe signals once and share them between a simulator and a checker? |
 | Firmware | `verify_update` | In what order do you check an update before installing it? |
 
 ## Run

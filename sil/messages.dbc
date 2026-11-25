@@ -1,0 +1,45 @@
+VERSION "1"
+
+NS_ :
+
+BS_:
+
+BU_: PLANT ECU HARNESS
+
+BO_ 128 PLANT_SENSOR: 3 PLANT
+ SG_ FluidTemp : 7|16@0- (0.01,0) [-300|300] "degC" ECU
+ SG_ SensorSeq : 23|8@0+ (1,0) [0|255] "" ECU
+
+BO_ 144 VALVE_CMD: 2 ECU
+ SG_ ValveCmd : 7|12@0+ (0.025,0) [0|100] "pct" PLANT
+ SG_ CmdAlive : 11|4@0+ (1,0) [0|15] "" PLANT
+
+BO_ 256 ECU_TELEMETRY: 8 ECU
+ SG_ FluidTemp : 7|16@0- (0.01,0) [-300|300] "degC" HARNESS
+ SG_ Setpoint : 23|16@0- (0.01,0) [-300|300] "degC" HARNESS
+ SG_ ValvePos : 32|12@1+ (0.025,0) [0|100] "pct" HARNESS
+ SG_ Counter : 44|4@1+ (1,0) [0|15] "" HARNESS
+ SG_ FaultFlags : 48|16@1+ (1,0) [0|65535] "" HARNESS
+
+BO_ 1952 PTP_SYNC: 8 HARNESS
+ SG_ SyncT1Ns : 0|64@1+ (1,0) [0|0] "ns" ECU
+
+BO_ 1953 PTP_DELAY_REQ: 8 ECU
+ SG_ ReqT3Ns : 0|64@1+ (1,0) [0|0] "ns" HARNESS
+
+BO_ 1954 PTP_DELAY_RESP: 8 HARNESS
+ SG_ RespT4Ns : 0|64@1+ (1,0) [0|0] "ns" ECU
+
+BO_ 2032 HARNESS_EVENT: 8 HARNESS
+ SG_ EventCode : 0|8@1+ (1,0) [0|255] "" ECU
+ SG_ EventArg : 8|56@1- (1,0) [0|0] "" ECU
+
+CM_ BU_ HARNESS "Simulation-only node. Its messages are ground truth, never produced by real hardware.";
+CM_ BO_ 128 "Plant to ECU at 1 kHz. Fluid temperature, signed 16 bit big endian, 0.01 degC per count.";
+CM_ BO_ 144 "ECU to plant at 1 kHz. Commanded valve opening, 12 bit big endian crossing a byte boundary.";
+CM_ BO_ 256 "ECU to bus at 100 Hz. Mixes big endian (temperatures) and little endian (valve, counter, flags).";
+CM_ BO_ 1952 "Two-way time exchange. SYNC carries master send time t1. The slave notes its own receive time t2.";
+CM_ BO_ 1953 "Slave send time t3 in the slave clock. The master notes its receive time t4.";
+CM_ BO_ 1954 "Master receive time t4 of DELAY_REQ. The slave computes offset = ((t2 - t1) - (t4 - t3)) / 2.";
+CM_ BO_ 2032 "Harness-only ground truth: fault injected or cleared, true clock offset in ns. Event codes are defined by the harness.";
+CM_ "UDS diagnostics use 0x7E0 (request) and 0x7E8 (response) carrying ISO-TP segments. They are byte streams, not signal messages, so they are deliberately not in this file.";

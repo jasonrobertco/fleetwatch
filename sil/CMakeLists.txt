@@ -29,6 +29,8 @@ enable_testing()
 include(GoogleTest)
 
 add_executable(sil_tests
-  tests/smoke_test.cpp)
+  tests/smoke_test.cpp
+  tests/dbc_test.cpp)
+target_compile_definitions(sil_tests PRIVATE SIL_TESTDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/testdata")
 target_link_libraries(sil_tests PRIVATE sil_core sil_warnings GTest::gtest_main)
 gtest_discover_tests(sil_tests DISCOVERY_TIMEOUT 60)

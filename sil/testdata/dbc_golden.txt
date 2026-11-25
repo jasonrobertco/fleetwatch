@@ -1,0 +1,18 @@
+# message  hex-bytes  Signal=value ...   (physical values; integers exact)
+# Both sides read this: the C++ test packs the values and checks the bytes, the
+# Python test decodes the bytes and checks the values. Bytes come from an
+# independent bit-string packer, not from either implementation under test.
+PLANT_SENSOR 0a5a03 FluidTemp=26.5 SensorSeq=3
+PLANT_SENSOR fb2eff FluidTemp=-12.34 SensorSeq=255
+PLANT_SENSOR 8ad000 FluidTemp=-300 SensorSeq=0
+VALVE_CMD fa05 ValveCmd=100 CmdAlive=5
+VALVE_CMD 800f ValveCmd=51.2 CmdAlive=15
+VALVE_CMD 0010 ValveCmd=0.025 CmdAlive=0
+ECU_TELEMETRY 1bd5fdda8c9a0201 FluidTemp=71.25 Setpoint=-5.5 ValvePos=67.5 Counter=9 FaultFlags=258
+ECU_TELEMETRY f0601f4001f0ffff FluidTemp=-40 Setpoint=80 ValvePos=0.025 Counter=15 FaultFlags=65535
+PTP_SYNC 15cd853dfe9c9717 SyncT1Ns=1700000000123456789
+PTP_DELAY_REQ ffffffffffffffff ReqT3Ns=18446744073709551615
+PTP_DELAY_RESP 0100000000000000 RespT4Ns=1
+HARNESS_EVENT 03a01ce9ffffffff EventCode=3 EventArg=-1500000
+HARNESS_EVENT ffffffffffffff7f EventCode=255 EventArg=36028797018963967
+HARNESS_EVENT 0100000000000080 EventCode=1 EventArg=-36028797018963968

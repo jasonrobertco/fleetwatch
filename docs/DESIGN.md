@@ -359,10 +359,31 @@ CAN frame ─► CRC check ─► decode_can_signal ─► BusMonitor / FaultCon
 
 ---
 
+## 16. DBC as the single source of truth
+
+`parse_dbc` and `decode_message` in `dbc.py`; `scripts/dbc_codegen.py` and `sil/messages.dbc`
+
+**Problem.** The C++ simulator packs CAN frames and the Python checker decodes them. If each side hand-writes bit positions, they will drift apart, and the failure looks like a sensor bug rather than a tooling bug.
+
+**Approach.** One file, `sil/messages.dbc`, describes every signal. `parse_dbc` reads only the `BO_` and `SG_` lines. `decode_message` then calls the existing `decode_can_signal` for each signal, so there is still exactly one Python implementation of Intel and Motorola bit extraction. The code generator imports the same parser and writes `sil/include/sil/generated/messages.hpp`: constexpr IDs and `pack`/`unpack` per message. A table of golden vectors (`sil/testdata/dbc_golden.txt`, bytes produced by a separate bit-string packer) is read by both sides: the C++ test packs the values and compares bytes, the Python test decodes the bytes and compares values. A test regenerates the header in memory and fails if the committed copy differs.
+
+**Edge cases.**
+- Out of range on pack: saturate to the raw range of the bit width, NaN packs as raw 0, ties round away from zero. The DBC `[min|max]` is documentation and is not enforced, so a sensor glitch shows up as a pinned value rather than wrapping silently.
+- Signals with scale 1 and offset 0 are exact integers on both sides. A 64-bit nanosecond timestamp would lose its low bits in a double, so these never go through floating point.
+- The generator refuses overlapping signals, signals that do not fit the DLC, and scaled signals wider than 52 bits.
+- Multiplexed signals and extended-ID flags are not modelled; the parser rejects the former and strips bit 31 for the latter.
+- UDS (0x7E0/0x7E8) is an ISO-TP byte stream, not a set of signals, so it is not in the DBC.
+
+**At scale.** Real programs have many DBCs, one per bus and per vehicle variant, with version control on the file and a build step that fails when the generated code is stale (as the test does here). Production DBC tools also handle multiplexing, value tables and attributes; this parser reads the minimum the harness needs.
+
+**In one line.** "Describe each signal once, generate the encoder, reuse the decoder, and let a shared table of bytes prove both sides agree."
+
+---
+
 ## What I'd build next
 
 1. Hysteresis in limits and time-based persistence.
-2. A small DBC parser feeding `decode_can_signal`, so signals are described by file rather than by arguments.
+2. DBC value tables and multiplexed signals (the minimal parser in section 16 skips both).
 3. A FastAPI service exposing `/fleet/summary` and `/units/{id}/health` from the SQLite store.
 4. Replace the in-memory pipeline with a consumer reading from a real socket, so `split_packets` handles real partial reads.
 5. Feed `BusMonitor` and DTC status into the event pipeline so vehicle faults flow through `summarize_events` like telemetry limits do.

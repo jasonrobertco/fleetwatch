@@ -280,6 +280,29 @@ bytes ─► split_packets ─► decode ─► dedupe ─► reorder ─► seq
 
 ---
 
+## 13. UDS
+
+`parse_uds_response`, `compute_key`, `SecurityAccessServer` in `uds.py`
+
+**Problem.** UDS is the request/response protocol diagnostic tools use to talk to ECUs. A client has to tell success from failure, tell "failed" from "still working", and unlock protected services without the unlock being replayable.
+
+**Approach.** A positive response starts with the request SID plus 0x40 (`0x22` is answered by `0x62`). A negative response is always `7F <request SID> <NRC>`. `parse_uds_response` returns one dataclass for both, with an NRC name table for the common codes (0x10 generalReject, 0x11 serviceNotSupported, 0x12 subFunctionNotSupported, 0x13 incorrectMessageLength, 0x22 conditionsNotCorrect, 0x31 requestOutOfRange, 0x33 securityAccessDenied, 0x35 invalidKey, 0x36 exceededNumberOfAttempts, 0x37 requiredTimeDelayNotExpired, 0x78 responsePending). SecurityAccess (0x27) is a challenge/response: the client asks for a seed, the ECU returns a random one, the client sends back a key computed from the seed and a shared secret, and the ECU compares it with its own computation.
+
+**Edge cases.**
+- NRC 0x78 is not an error. It means the ECU received the request and needs more time (erasing flash, for example), and the real response will follow. The client keeps waiting with an extended timeout; `keep_waiting` is true and `is_failure` is false. Treating it as failure makes a tool give up on a slow but healthy ECU.
+- The seed is single-use and is consumed by the first key attempt, right or wrong, so a recorded key does not unlock anything later and an attacker cannot try many keys against one seed.
+- Three failed keys give NRC 0x36 and start a lockout; attempts during the delay get 0x37, even with a correct key. After the delay the counter restarts. This turns a 2^32 key search into a rate-limited one.
+- A key with no outstanding seed returns 0x24 requestSequenceError.
+- Key comparison uses `hmac.compare_digest` so timing does not leak how many leading bytes matched.
+- `compute_key` is HMAC-SHA256 truncated to 4 bytes. Real ECUs use OEM-specific algorithms, which are often much weaker. A 4-byte key is only acceptable because the lockout limits guesses.
+- Simplifications: a single attempt counter for all levels, and `request_seed` is not blocked during a lockout.
+
+**At scale.** The secret must not be the same on every vehicle; production setups derive a per-ECU key from a master key held in a backend HSM, so extracting one ECU's secret does not unlock the fleet. Seed/key proves the tool knows a secret at one moment; it does not authenticate the messages that follow (that is section 14).
+
+**In one line.** "A seed is a one-time challenge: unpredictable, consumed by the first answer, with a lockout so guessing is slow. And 0x78 means wait, not fail."
+
+---
+
 ## What I'd build next
 
 1. Hysteresis in limits and time-based persistence.

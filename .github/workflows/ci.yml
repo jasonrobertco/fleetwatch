@@ -14,3 +14,20 @@ jobs:
       - run: pip install pytest
       - run: pytest -q
       - run: python -m fleetwatch --units 5 --minutes 5
+  sil:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [{id: gcc, cxx: g++}, {id: clang, cxx: clang++}]
+        preset: [debug, sanitize]
+    name: sil (${{ matrix.compiler.id }}, ${{ matrix.preset }})
+    env:
+      CXX: ${{ matrix.compiler.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - run: cmake --version && ninja --version && $CXX --version
+      - run: cmake -S sil --preset ${{ matrix.preset }}
+      - run: cmake --build sil/build-${{ matrix.preset }}
+      - run: ctest --test-dir sil/build-${{ matrix.preset }} --output-on-failure

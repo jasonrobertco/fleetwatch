@@ -5,3 +5,4 @@ practice/
 *.db
 .venv/
 *.zip
+sil/build*/

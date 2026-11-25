@@ -1,0 +1,34 @@
+cmake_minimum_required(VERSION 3.20)
+project(sil VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# Warnings apply to project targets only, never to GoogleTest.
+add_library(sil_warnings INTERFACE)
+target_compile_options(sil_warnings INTERFACE -Wall -Wextra -Wpedantic -Werror)
+
+# The only external dependency, pinned to an exact release.
+include(FetchContent)
+FetchContent_Declare(googletest
+  GIT_REPOSITORY https://github.com/google/googletest.git
+  GIT_TAG        v1.15.2
+  GIT_SHALLOW    TRUE)
+set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(googletest)
+
+add_library(sil_core STATIC
+  src/version.cpp)
+target_include_directories(sil_core PUBLIC include)
+target_link_libraries(sil_core PRIVATE sil_warnings)
+
+enable_testing()
+include(GoogleTest)
+
+add_executable(sil_tests
+  tests/smoke_test.cpp)
+target_link_libraries(sil_tests PRIVATE sil_core sil_warnings GTest::gtest_main)
+gtest_discover_tests(sil_tests DISCOVERY_TIMEOUT 60)

@@ -29,6 +29,7 @@ EXERCISES = {
     "isotp.py": ["IsoTpReassembler.feed", "build_flow_control", "segment"],
     "uds.py": ["parse_uds_response", "compute_key", "SecurityAccessServer.request_seed",
                "SecurityAccessServer.send_key"],
+    "secoc.py": ["SecOcSender.protect", "SecOcReceiver.verify", "SecOcReceiver.resync"],
     "ordering.py": ["dedupe", "reorder", "find_sequence_gaps"],
     "limits.py": ["classify", "detect_violations"],
     "reliability.py": ["find_stale_sources", "find_silences", "merge_intervals",

@@ -303,6 +303,29 @@ bytes ─► split_packets ─► decode ─► dedupe ─► reorder ─► seq
 
 ---
 
+## 14. SecOC
+
+`SecOcSender`, `SecOcReceiver` in `secoc.py`
+
+**Problem.** CAN has no sender identity and no protection against someone injecting or replaying frames. A CRC (section 8) only catches accidents. The receiver needs proof that the sender holds a key and that the frame is new, within a payload that has only a few spare bytes.
+
+**Approach.** The sender appends a truncated freshness value (the low `fv_bits` of a monotonic counter) and a truncated MAC. The MAC covers `data_id || payload || full 64-bit freshness`. The full counter never goes on the wire, so it costs no bandwidth, but it is inside the MAC so every frame has a different tag. The receiver rebuilds the full counter: take its latest accepted value, replace the low bits with the received ones, and if that is not above the latest, add `2^fv_bits` (the low bits wrapped). It checks the result is within the acceptance window, verifies the MAC with `hmac.compare_digest`, and only then advances `latest`.
+
+**Edge cases.**
+- A tampered frame must not move the counter. If a forged frame could advance `latest`, an attacker could send one bad frame with a high counter and lock out every genuine frame behind it. Advancing happens last, after the MAC passes.
+- Replay vs wrap look the same in the low bits: freshness 4 could be a replay of an old frame or a new frame after a wrap. The receiver checks whether the frame is authentic for the current or previous epoch (REPLAY); otherwise it assumes a wrap. Replays older than one epoch end up as OUT_OF_WINDOW. They are still rejected, only the label is less precise. The cost is one extra MAC computation per frame.
+- Lost frames are expected on a bus, so the window allows a gap of up to `acceptance_window` missing frames. A wider window tolerates more loss and gives a replaying attacker more slack; it must be well below `2^fv_bits` or the wrap logic becomes ambiguous.
+- Beyond the window the receiver cannot tell loss from attack, so it refuses everything (OUT_OF_WINDOW) until `resync`. The resync message carries the full counter with its own authentication tag (with a different prefix, so it can never double as a data-frame MAC) and only moves the counter forward, so a recorded old resync cannot roll it back.
+- `data_id` in the MAC means a valid frame of one message cannot be replayed as another message with the same key.
+- A short MAC is a trade: with 24 bits a forger succeeds 1 time in 16 million attempts, so it works only if failed verifications are counted and acted on.
+- HMAC-SHA256 stands in for CMAC-AES-128 because the standard library has no AES. Keys are per message group and provisioned securely; a counter reset on reboot must be avoided (persist it or derive freshness from a synchronized master).
+
+**At scale.** Every receiver needs key management for every authenticated message group, plus a freshness manager. Those are the real operational cost of SecOC, not the cryptography. Failed verifications are also a signal: a burst of MAC_FAIL on one ID is an intrusion indicator worth reporting to the fleet.
+
+**In one line.** "A CRC says the bits survived. A MAC with a counter says the right key signed it and that it's new, and the counter only moves after the MAC checks out."
+
+---
+
 ## What I'd build next
 
 1. Hysteresis in limits and time-based persistence.

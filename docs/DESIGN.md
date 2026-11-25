@@ -211,6 +211,29 @@ bytes ─► split_packets ─► decode ─► dedupe ─► reorder ─► seq
 
 ---
 
+## 10. Bus monitor
+
+`BusMonitor` in `can_bus.py`
+
+**Problem.** A CAN bus carries dozens of cyclic messages, each with its own period. A dead sensor shows up as one message ID going quiet while the bus as a whole looks busy.
+
+**Approach.** A table of expected periods per ID. Each frame updates that ID's last timestamp and a running gap statistic. `check(now)` returns every ID silent for longer than `timeout_factor x period` (default 3x, so a single lost frame is tolerated). Per-ID stats are count, mean period, jitter (std dev of the gaps), min gap and max gap. Mean and variance come from Welford's online algorithm: keep `n`, `mean`, and `m2`, and for each new gap update `delta = x - mean; mean += delta / n; m2 += delta * (x - mean)`. Memory is constant per ID however long the capture runs, and it avoids the cancellation error of the naive `E[x^2] - E[x]^2`.
+
+**Edge cases.**
+- An expected ID that never appears is measured from the monitor's start time, otherwise a completely dead message would never be reported.
+- IDs not in the table are counted separately (`unknown_ids`). They are not errors in the stats, but a new ID on a closed bus is worth a look (a new ECU, or someone's diagnostic tool).
+- Out-of-order timestamps: the frame is ignored and counted in `out_of_order`. Accepting it would create a negative gap and corrupt the jitter number. A duplicate timestamp is accepted as a gap of 0.
+- The timeout comparison is strict, so silence of exactly 3 periods is not yet late.
+- Jitter is the population std dev. With fewer than two frames there is no gap, so mean and jitter are `None` rather than a made-up zero.
+
+**Relation to `find_stale_sources`.** That function asks one question with one timeout per unit: has this unit reported recently. Here the timeout is derived from each message's own period, so a 10 ms message is declared dead after 30 ms while a 1 s message gets 3 s. The shape of the check is the same (last seen vs now, never seen is worst); the period table is what makes it fit a bus.
+
+**At scale.** Real captures run at tens of thousands of frames per second, so the per-frame work must stay O(1), which is why nothing stores samples. Periods come from the DBC file's cycle times. Event-triggered messages have no fixed period and need either a maximum interval or to be left out of the table.
+
+**In one line.** "Each message has its own heartbeat, so the timeout is a multiple of that message's period, and the statistics are computed online so memory doesn't grow with the capture."
+
+---
+
 ## What I'd build next
 
 1. Hysteresis in limits and time-based persistence.

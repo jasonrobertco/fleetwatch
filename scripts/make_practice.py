@@ -26,6 +26,7 @@ EXERCISES = {
                    "FaultConfinement.recover", "FaultConfinement._update",
                    "BusMonitor.on_frame", "BusMonitor.check", "BusMonitor.stats", "_Gaps.add"],
     "diagnostics.py": ["decode_dtc_status", "format_dtc", "parse_read_dtc_by_status_mask"],
+    "isotp.py": ["IsoTpReassembler.feed", "build_flow_control", "segment"],
     "ordering.py": ["dedupe", "reorder", "find_sequence_gaps"],
     "limits.py": ["classify", "detect_violations"],
     "reliability.py": ["find_stale_sources", "find_silences", "merge_intervals",

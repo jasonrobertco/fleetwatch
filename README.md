@@ -26,13 +26,21 @@ Run it again with the same `--db` and the load is a no-op: `inserted 0, skipped 
 
 | Stage | Function | Question it answers |
 |---|---|---|
-| Decode | `decode_ccsds_packet`, `split_packets`, `decode_can_signal` | How do you get packets out of a byte stream? |
+| Decode | `decode_ccsds_packet`, `split_packets`, `decode_can_signal`, `can_fd_dlc_to_len` | How do you get packets and CAN signals (Intel or Motorola) out of bytes? |
 | Ordering | `dedupe`, `reorder`, `find_sequence_gaps` | What if packets arrive twice, late, or not at all? |
 | Limits | `detect_violations` | How do you flag bad values without alerting on noise? |
 | Reliability | `find_silences`, `reliability_stats`, `fleet_mtbf` | Which units went down, and what's the MTBF? |
 | Aggregate | `summarize_events` | Thousands of errors across a fleet. Which matter? |
 | Store | `ingest_run` | How do you make an upload safe to retry? |
 | Backpressure | `simulate_backpressure` | What happens when data arrives faster than you can process it? |
+| CRC | `crc8_sae_j1850`, `crc16_ccitt`, `verify_crc8` | How do you notice a corrupted frame, and what can't a CRC tell you? |
+| Fault confinement | `FaultConfinement` | How does a CAN node take itself off the bus when it keeps failing? |
+| Bus monitor | `BusMonitor` | Which cyclic CAN messages went quiet, and how steady is each one? |
+| DTC status | `decode_dtc_status`, `parse_read_dtc_by_status_mask`, `format_dtc` | What fault codes does an ECU report, and are they still active? |
+| ISO-TP | `IsoTpReassembler`, `segment`, `build_flow_control` | How do messages longer than 8 bytes cross a CAN bus? |
+| UDS | `parse_uds_response`, `SecurityAccessServer` | How do you read diagnostic replies and unlock an ECU safely? |
+| SecOC | `SecOcSender`, `SecOcReceiver` | How do you authenticate bus messages and reject replays? |
+| Firmware | `verify_update` | In what order do you check an update before installing it? |
 
 ## Run
 
@@ -52,3 +60,5 @@ Blank out any function and reimplement it against the tests:
 python scripts/make_practice.py reorder find_sequence_gaps
 PRACTICE=1 pytest tests/test_ordering.py
 ```
+
+Methods are blanked with `Class.method` names, e.g. `python scripts/make_practice.py IsoTpReassembler.feed`. A bare name such as `feed` matches that method in every class.

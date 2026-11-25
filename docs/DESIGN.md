@@ -234,6 +234,27 @@ bytes ─► split_packets ─► decode ─► dedupe ─► reorder ─► seq
 
 ---
 
+## 11. DTC status
+
+`decode_dtc_status`, `format_dtc`, `parse_read_dtc_by_status_mask` in `diagnostics.py`
+
+**Problem.** When an ECU detects a fault it stores a diagnostic trouble code (DTC) with a status byte. A fleet tool reads these over UDS and needs to turn raw bytes into "what is wrong, and is it still wrong".
+
+**Approach.** The status byte is eight independent flags (ISO 14229): testFailed (bit 0), testFailedThisOperationCycle, pendingDTC, confirmedDTC, testNotCompletedSinceLastClear, testFailedSinceLastClear, testNotCompletedThisOperationCycle, warningIndicatorRequested (bit 7). `decode_dtc_status` returns a frozen dataclass with one bool per bit. `parse_read_dtc_by_status_mask` handles the positive response to service 0x19 sub-function 0x02: `59 02 <availabilityMask>` then repeated 4-byte records, a 3-byte DTC and a status byte. `format_dtc` turns the 16-bit fault code into the familiar `P0123`: top 2 bits choose P/C/B/U, the next 2 are the first digit, the last 12 bits are three hex digits. The third DTC byte is the failure type and stays in the record.
+
+**Edge cases.**
+- Pending is not confirmed. A fault seen once is pending; it becomes confirmed after it repeats across operation cycles. Alerting on confirmed avoids paging on a one-off glitch, the same debounce idea as persistence in section 3.
+- testFailed is the live state; confirmedDTC can stay set after the fault went away until the codes are cleared. "Confirmed and not failed now" means intermittent or healed.
+- A response whose length is not 3 plus a multiple of 4 raises. A partial record would otherwise decode as a wrong code.
+- The availability mask says which status bits the ECU supports at all; a zero in a flag you did not ask about is not evidence of anything.
+- The same 16-bit code means different things for different manufacturers outside the standard OBD range, so key fault histories on (ECU, DTC).
+
+**At scale.** Poll sparingly: ECUs are slow and the diagnostic bus is shared. Store the status byte with a timestamp and diff it, rather than re-alerting on the same confirmed code every poll.
+
+**In one line.** "Eight flags, not one. Pending versus confirmed versus failed-now is the difference between a glitch, a real fault, and one that already went away."
+
+---
+
 ## What I'd build next
 
 1. Hysteresis in limits and time-based persistence.

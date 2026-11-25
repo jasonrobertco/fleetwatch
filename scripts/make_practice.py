@@ -25,6 +25,7 @@ EXERCISES = {
     "can_bus.py": ["FaultConfinement.tx_error", "FaultConfinement.rx_success",
                    "FaultConfinement.recover", "FaultConfinement._update",
                    "BusMonitor.on_frame", "BusMonitor.check", "BusMonitor.stats", "_Gaps.add"],
+    "diagnostics.py": ["decode_dtc_status", "format_dtc", "parse_read_dtc_by_status_mask"],
     "ordering.py": ["dedupe", "reorder", "find_sequence_gaps"],
     "limits.py": ["classify", "detect_violations"],
     "reliability.py": ["find_stale_sources", "find_silences", "merge_intervals",

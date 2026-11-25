@@ -1,0 +1,176 @@
+# Design notes
+
+One section per stage. Each covers the problem, the approach, the edge cases that make it harder than it looks, and what changes at production scale.
+
+Data flow:
+
+```
+bytes ─► split_packets ─► decode ─► dedupe ─► reorder ─► seq gaps ─┐
+                                                       ├► limits ───┼► events ─► summarize
+                                                       └► silences ─┘              │
+                                                          └► MTBF/MTTR/avail       ▼
+                                                     ingest_run (idempotent) ─► SQLite
+```
+
+---
+
+## 1. Decode
+
+`decode_ccsds_packet`, `split_packets`, `decode_can_signal` in `decode.py`
+
+**Problem.** Raw bytes in, typed fields out. CCSDS is the space packet standard: a 6-byte primary header (version, type, APID, sequence count, length) then the data. CAN frames carry several signals packed at arbitrary bit offsets, described by a DBC file.
+
+**Approach.** Read the header as big-endian 16-bit words and pull fields out with shifts and masks. The length field stores `length - 1`. For CAN, read the whole frame as one little-endian integer, shift right by the start bit, mask to the signal length, apply two's complement if signed, then `raw * scale + offset`.
+
+**Edge cases.**
+- A socket or file gives you a stream, not messages. `split_packets` uses the length field to find each packet's end and returns any partial tail so the caller can prepend it to the next read. Getting this wrong is the classic "works on my machine, breaks under load" bug, because small test writes arrive whole and real traffic gets split.
+- Truncated packets raise instead of returning garbage.
+- APID 2047 is idle fill and gets skipped.
+- APIDs are unique per spacecraft only. Across a fleet you key on (spacecraft ID, APID). Here each unit gets its own APID to keep it simple.
+- CAN Motorola (big-endian) signals use a sawtooth bit numbering in DBC files. Only Intel is implemented; Motorola is the first thing I'd add.
+
+**At scale.** Corrupted length fields can make you skip or swallow good packets. Real links add a sync marker and CRC at the frame layer so you can resynchronize. Decoding is CPU bound and parallel per stream.
+
+**In one line.** "The length field is how you frame a stream. If you treat each read() as one packet, you'll be right in testing and wrong in production."
+
+---
+
+## 2. Ordering
+
+`dedupe`, `reorder`, `find_sequence_gaps` in `ordering.py`
+
+**Problem.** Links drop, duplicate, and reorder packets. Every stage downstream assumes a clean, time-ordered stream.
+
+**Approach.**
+- `dedupe`: set of `(source, seq, ts)`. Sequence alone is not a key because it wraps every 16384 packets.
+- `reorder`: min-heap on event time plus a watermark (`newest ts seen - max_lateness`). Anything older than the watermark is released in order. Anything arriving older than what was already released is counted as too late.
+- `find_sequence_gaps`: per source, `step = (seq - prev) mod 16384`. Step 1 is normal, 0 is a duplicate, above half the space is a late packet, anything else is `step - 1` lost.
+
+**Edge cases.**
+- Wraparound: 16383 to 0 is a step of 1.
+- Event time vs arrival time. Limits, silences and MTBF all use the time the sample was taken. Arrival time only tells you about the link.
+- Gap detection runs after reorder, so a late packet that was dropped counts as lost. That's correct: it never reached the consumer.
+- `max_lateness` is a tradeoff. Bigger means fewer drops and more delay before anything downstream sees data.
+
+**At scale.** The dedupe set grows forever. In production you only keep keys newer than the watermark, or use a Bloom filter. Sequence counters also reset when a unit reboots, which looks like a huge gap or a late packet; a boot counter or session ID in the key fixes it.
+
+**In one line.** "I separate event time from arrival time and use a watermark. Late data within the window gets reordered, later than that gets counted, not silently merged."
+
+---
+
+## 3. Limits
+
+`classify`, `detect_violations` in `limits.py`
+
+**Problem.** Flag out-of-limit telemetry without alerting on every noisy sample.
+
+**Approach.** Yellow/red limits per channel. A violation opens only after `persistence` consecutive bad samples and closes on the first good one. Output is intervals (start, end, worst level), not one event per sample.
+
+**Edge cases.**
+- Debounce: one spike is noise, three in a row is real.
+- NaN is treated as red. A dead sensor is a failure, and NaN compares false against everything, so a naive check silently passes it.
+- Open violations at end of data keep `end_ts = None` instead of being dropped.
+- Limits are inclusive.
+
+**At scale.** Persistence counts samples, so it means different time spans on 1 Hz and 100 Hz channels; count time instead when rates differ. Add hysteresis (clear only after N good samples) to stop flapping right at the edge. Limits often depend on mode (a heater on vs off), so real systems select a limit set by state.
+
+**In one line.** "Alert fatigue is a design problem. I turn samples into intervals with a persistence threshold, so one violation is one event no matter how long it lasts."
+
+---
+
+## 4. Reliability
+
+`find_stale_sources`, `find_silences`, `reliability_stats`, `fleet_mtbf` in `reliability.py`
+
+**Problem.** Detect units that stop reporting, then compute MTBF, MTTR and availability.
+
+**Definitions.**
+- MTBF = uptime / failures. Higher is better.
+- MTTR = downtime / failures. Lower is better.
+- Availability = uptime / window = MTBF / (MTBF + MTTR).
+- 99.9% is about 8.8 hours down per year, 99.99% is about 53 minutes.
+
+**Approach.** A silence is any gap between consecutive timestamps longer than the timeout. Outages are clipped to the window, open outages run to the window end, and overlapping outages merge into one failure.
+
+**Edge cases.**
+- Two views of the same thing. `find_stale_sources` is the live dashboard question (who is quiet right now). `find_silences` is the historical one (when was each unit down).
+- A unit that never reported is worse than one that stopped; it comes back as infinite silence.
+- Zero failures means infinite MTBF, so fleet MTBF pools total uptime over total failures. Averaging per-unit MTBFs breaks.
+- Silence isn't always failure. The unit could be fine and the link down. You need a second signal (link status, ground station logs) to tell them apart.
+
+**At scale.** The timeout should come from each source's expected rate, not one global number. Live staleness checks run on a timer against a last-seen table, not by scanning history.
+
+**In one line.** "MTBF only means something if you define failure first. Here it's silence longer than the timeout, merged across detectors so one fault isn't counted twice."
+
+---
+
+## 5. Aggregate
+
+`summarize_events` in `aggregate.py`
+
+**Problem.** Thousands of events per hour across a fleet. An engineer needs the top 5.
+
+**Approach.** Filter, group by any fields, count, distinct units, first/last seen, worst severity, then rank by severity then count. One pass, memory proportional to number of groups, so it works on a stream. The docstring has the equivalent SQL.
+
+**Edge cases.**
+- Group key is configurable: by (unit, code) to find bad units, by code to find fleet-wide problems.
+- "Units affected" matters more than raw count. 500 events from one unit is a broken unit; 5 events across 5 units might be a software bug.
+
+**At scale.** This is a `GROUP BY` in the database or a windowed aggregation in a stream processor. For distinct counts over huge cardinality use HyperLogLog.
+
+**In one line.** "I always ask what an error means first, then filter early so the expensive work only runs on what matters."
+
+---
+
+## 6. Store
+
+`ingest_run` in `store.py`
+
+**Problem.** Load test data into a database so that rerunning the upload is safe and a crash halfway through doesn't leave duplicates or a half-loaded run that looks complete.
+
+**Approach.**
+- Primary key `(run_id, source, channel, ts)` plus `INSERT OR IGNORE`, so inserting the same row twice is a no-op.
+- A `runs` table with status `loading` / `complete` and a content fingerprint.
+- Same run ID and same data, complete: return immediately. Still `loading`: a previous load crashed, so resume. Different data under the same run ID: refuse with `RunConflictError`.
+- Commit per batch so a huge file isn't one giant transaction.
+
+**Edge cases.**
+- The fingerprint ignores arrival order, so the same data in a different order is the same run.
+- Readers should filter on `status = 'complete'` so they never see a half-loaded run.
+
+**At scale.** Postgres uses `ON CONFLICT DO NOTHING`. Hashing the full content means reading it all first; for huge files hash the source file instead. A time-series database partitions by time, which matters once you're past millions of rows.
+
+**In one line.** "Idempotency is a key you control plus a write that ignores repeats. Retries are guaranteed in distributed systems, so the write has to be safe to repeat."
+
+---
+
+## 7. Backpressure
+
+`simulate_backpressure` in `backpressure.py`
+
+**Problem.** Data arrives faster than you can process it. Something has to give.
+
+**Approach.** A deterministic tick simulation of a bounded queue under three policies, so the tradeoff shows up as numbers instead of flaky thread timing.
+
+| Policy | Loses data | Memory | Latency | Use when |
+|---|---|---|---|---|
+| block | no | grows upstream | grows | every sample matters (test data for a report) |
+| drop_newest | yes, fresh | bounded | bounded | history matters more than now |
+| drop_oldest | yes, stale | bounded | lowest | live dashboard, only current state matters |
+
+**Edge cases.**
+- "Block" doesn't remove the problem, it moves the queue to the producer. If the producer is a satellite pass or a sensor, it can't wait.
+- If average arrival rate exceeds service rate, no queue size helps. Queues absorb bursts, they don't fix throughput.
+
+**At scale.** Add consumers (horizontal scaling), put a durable log like Kafka in front so nothing is lost while consumers catch up, or downsample at the edge.
+
+**In one line.** "The first question is whether the overload is a burst or sustained. A queue fixes bursts. Sustained overload needs more consumers or less data."
+
+---
+
+## What I'd build next
+
+1. Hysteresis in limits and time-based persistence.
+2. Motorola-order CAN signals and a small DBC parser.
+3. A FastAPI service exposing `/fleet/summary` and `/units/{id}/health` from the SQLite store.
+4. Replace the in-memory pipeline with a consumer reading from a real socket, so `split_packets` handles real partial reads.

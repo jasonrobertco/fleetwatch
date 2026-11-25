@@ -16,18 +16,19 @@ bytes ─► split_packets ─► decode ─► dedupe ─► reorder ─► seq
 
 ## 1. Decode
 
-`decode_ccsds_packet`, `split_packets`, `decode_can_signal` in `decode.py`
+`decode_ccsds_packet`, `split_packets`, `decode_can_signal`, `can_fd_dlc_to_len`, `len_to_can_fd_dlc` in `decode.py`
 
 **Problem.** Raw bytes in, typed fields out. CCSDS is the space packet standard: a 6-byte primary header (version, type, APID, sequence count, length) then the data. CAN frames carry several signals packed at arbitrary bit offsets, described by a DBC file.
 
-**Approach.** Read the header as big-endian 16-bit words and pull fields out with shifts and masks. The length field stores `length - 1`. For CAN, read the whole frame as one little-endian integer, shift right by the start bit, mask to the signal length, apply two's complement if signed, then `raw * scale + offset`.
+**Approach.** Read the header as big-endian 16-bit words and pull fields out with shifts and masks. The length field stores `length - 1`. For CAN, read the whole frame as one little-endian integer, shift right by the start bit, mask to the signal length, apply two's complement if signed, then `raw * scale + offset`. Motorola (big-endian) signals collect bits MSB-first starting at `start_bit`, walking down within a byte and then jumping to bit 7 of the next byte. CAN FD DLCs above 8 map to 12, 16, 20, 24, 32, 48, 64 bytes through a lookup table, and the inverse picks the smallest DLC that fits.
 
 **Edge cases.**
 - A socket or file gives you a stream, not messages. `split_packets` uses the length field to find each packet's end and returns any partial tail so the caller can prepend it to the next read. Getting this wrong is the classic "works on my machine, breaks under load" bug, because small test writes arrive whole and real traffic gets split.
 - Truncated packets raise instead of returning garbage.
 - APID 2047 is idle fill and gets skipped.
 - APIDs are unique per spacecraft only. Across a fleet you key on (spacecraft ID, APID). Here each unit gets its own APID to keep it simple.
-- CAN Motorola (big-endian) signals use a sawtooth bit numbering in DBC files. Only Intel is implemented; Motorola is the first thing I'd add.
+- CAN Motorola (big-endian) signals use a sawtooth bit numbering in DBC files: the start bit is the MSB, and after bit 0 of a byte the next bit is bit 7 of the *next* byte. Intel start bits are the LSB, which is why the same start number means different things per byte order. Both orders share the same bounds check (a signal that walks off the end of the frame raises).
+- CAN FD DLCs are not linear above 8 (9 means 12 bytes, 15 means 64). `len_to_can_fd_dlc` rounds up, so the sender pads; rounding down would silently truncate data.
 
 **At scale.** Corrupted length fields can make you skip or swallow good packets. Real links add a sync marker and CRC at the frame layer so you can resynchronize. Decoding is CPU bound and parallel per stream.
 
@@ -171,6 +172,6 @@ bytes ─► split_packets ─► decode ─► dedupe ─► reorder ─► seq
 ## What I'd build next
 
 1. Hysteresis in limits and time-based persistence.
-2. Motorola-order CAN signals and a small DBC parser.
+2. A small DBC parser feeding `decode_can_signal`.
 3. A FastAPI service exposing `/fleet/summary` and `/units/{id}/health` from the SQLite store.
 4. Replace the in-memory pipeline with a consumer reading from a real socket, so `split_packets` handles real partial reads.

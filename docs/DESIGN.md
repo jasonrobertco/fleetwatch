@@ -368,3 +368,18 @@ CAN frame ─► CRC check ─► decode_can_signal ─► BusMonitor / FaultCon
 5. Feed `BusMonitor` and DTC status into the event pipeline so vehicle faults flow through `summarize_events` like telemetry limits do.
 6. ISO-TP sender state machine (obeying flow control) and the CAN FD escape formats.
 7. Asymmetric signatures for firmware manifests, and CMAC-AES for SecOC, once a crypto dependency is acceptable.
+
+---
+
+## Known gaps / next work
+
+Found while drawing the system in `docs/architecture.html`. None of these are implemented.
+
+- **The bridge.** Nothing converts CAN data to CCSDS packets. The simulator makes CCSDS directly, so the vehicle-network modules never feed the fleet pipeline. The telematics unit on the architecture page is concept only.
+- **Packet loss on the bus.** A dropped CAN frame shows up only as a `BusMonitor` timeout for periodic IDs. Nothing turns that into an `Event`.
+- **Bus-off.** `FaultConfinement` reaching bus-off, and the resulting `BusMonitor` timeouts, are not reported to the fleet pipeline.
+- **Replay attack.** `SecOcReceiver.verify` rejects a replay (REPLAY or OUT_OF_WINDOW), but the rejection is not reported to the fleet.
+- **Stuck sensor.** A value frozen inside its limits is invisible to the fleet `limits` stage, which only compares values with thresholds. A stuck-value check exists only as a planned ECU fault monitor.
+- **DTCs.** Confirmed fault codes read over UDS 0x19 (`parse_read_dtc_by_status_mask`, `decode_dtc_status`) are not ingested by the fleet pipeline.
+- **ECU side.** The valve controller's control task, fault monitors, DTC manager, 0x19 server and NVM are planned in the C++ SIL harness (`sil` branch); only the algorithm models above exist in Python.
+- **Live silence check.** `find_stale_sources` is not called by `run_pipeline`; the pipeline only uses the historical `find_silences`.

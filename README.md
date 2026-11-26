@@ -54,7 +54,7 @@ python -m fleetwatch --help
 
 ## Architecture map
 
-Open `docs/architecture.html` in a browser (double-click works, no server or network needed). It has four views: the layers from bits up to the fleet, a clickable code map of imports and data flow, a step-by-step walkthrough of one packet from raw bytes to a database row, and a CAN frame you can click field by field.
+Open `docs/architecture.html` in a browser (double-click works, no server or network needed). It is a zoomable system design: start at the whole fleet and click down through the pipeline, one vehicle, the valve ECU and the wire (CAN frame, UDS over ISO-TP, SecOC, fault confinement) to the code map. A fault overlay traces where each kind of fault is detected and where it is not. The boxes and paths come from `docs/system_model.json`.
 
 The data in the page is generated from the code. After changing a module, run:
 

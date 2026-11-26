@@ -3,7 +3,8 @@
  "level_order": [
   "l0",
   "l1",
-  "l1-walk"
+  "l1-walk",
+  "l2"
  ],
  "levels": {
   "l0": {
@@ -38,7 +39,8 @@
        "lang": "py",
        "ref": "sim.simulate_fleet"
       }
-     ]
+     ],
+     "child": "l2"
     },
     {
      "id": "uplink",
@@ -893,6 +895,358 @@
     "box": null
    },
    "narrow_order": []
+  },
+  "l2": {
+   "id": "l2",
+   "type": "diagram",
+   "crumb": "Vehicle 101",
+   "title": "Level 2: one vehicle",
+   "intro": "One vehicle: ECUs on a powertrain CAN bus, a diagnostic tester, and the telematics unit that is meant to send data to the ground. The in-vehicle modules (CRC, SecOC, ISO-TP, UDS, fault confinement, bus monitor, firmware checks) are real and unit-tested, but they are not connected end to end, and nothing connects them to the fleet pipeline: the telematics unit is the missing bridge.",
+   "parent": {
+    "level": "l0",
+    "box": "fleet"
+   },
+   "canvas": {
+    "w": 48,
+    "h": 26
+   },
+   "boxes": [
+    {
+     "id": "valve",
+     "name": "Valve controller ECU",
+     "x": 1,
+     "y": 3,
+     "w": 10,
+     "h": 5,
+     "kind": "planned",
+     "sub": [
+      "controls the valve"
+     ],
+     "what": "The computer that drives one valve with a control loop and keeps its own fault records.",
+     "can_go_wrong": "Its faults are only seen by a tester over UDS or as missing bus messages; fleetwatch checks firmware updates (firmware.verify_update) and SecurityAccess (uds.SecurityAccessServer) in isolation.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "firmware.verify_update"
+      },
+      {
+       "lang": "py",
+       "ref": "uds.SecurityAccessServer"
+      }
+     ]
+    },
+    {
+     "id": "sensor",
+     "name": "Sensor ECU",
+     "x": 14,
+     "y": 3,
+     "w": 9,
+     "h": 5,
+     "kind": "concept",
+     "sub": [
+      "SecOC sender"
+     ],
+     "what": "Measures the valve and sends the value to the other ECUs. It is the SecOC sender in the example.",
+     "can_go_wrong": "A forged or replayed message from or about this ECU. SecOC receivers detect it: secoc.SecOcReceiver.verify.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcSender"
+      }
+     ]
+    },
+    {
+     "id": "gateway",
+     "name": "Gateway",
+     "x": 27,
+     "y": 3,
+     "w": 8,
+     "h": 5,
+     "kind": "concept",
+     "sub": [
+      "SecOC receiver"
+     ],
+     "what": "Joins bus segments. In the example it is the SecOC receiver: it only accepts authenticated, fresh messages.",
+     "can_go_wrong": "A message that fails the check is dropped. This is detected by secoc.SecOcReceiver.verify but not reported anywhere.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcReceiver.verify"
+      }
+     ]
+    },
+    {
+     "id": "bus",
+     "name": "Powertrain CAN bus",
+     "x": 1,
+     "y": 12,
+     "w": 33,
+     "h": 3,
+     "kind": "concept",
+     "sub": [
+      "BusMonitor \u00b7 FaultConfinement \u00b7 CRC"
+     ],
+     "what": "The shared two-wire bus all the ECUs talk on. Every node sees every frame; each frame carries an ID and a CRC.",
+     "can_go_wrong": "A node keeps failing to send and shuts itself off (can_bus.FaultConfinement), or a cyclic message goes quiet (can_bus.BusMonitor.check). Both are detected on the vehicle and neither reaches the fleet pipeline.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.BusMonitor"
+      },
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement"
+      },
+      {
+       "lang": "py",
+       "ref": "crc.crc8_sae_j1850"
+      }
+     ]
+    },
+    {
+     "id": "tester",
+     "name": "Diagnostic tester",
+     "x": 1,
+     "y": 19,
+     "w": 10,
+     "h": 5,
+     "kind": "concept",
+     "sub": [
+      "reads fault codes"
+     ],
+     "what": "A laptop or service tool plugged into the vehicle to read fault codes. It asks the ECU questions using UDS over ISO-TP.",
+     "can_go_wrong": "Garbled or interrupted transfers. isotp.IsoTpReassembler records the error and drops that message instead of raising.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.IsoTpReassembler"
+      },
+      {
+       "lang": "py",
+       "ref": "uds.parse_uds_response"
+      },
+      {
+       "lang": "py",
+       "ref": "diagnostics.parse_read_dtc_by_status_mask"
+      }
+     ]
+    },
+    {
+     "id": "telematics",
+     "name": "Telematics unit",
+     "x": 39,
+     "y": 3,
+     "w": 8,
+     "h": 12,
+     "kind": "concept",
+     "sub": [
+      "THE BRIDGE",
+      "CAN \u2192 CCSDS",
+      "concept only"
+     ],
+     "what": "THE BRIDGE. It would read CAN on the vehicle and pack the data into the CCSDS packets the ground pipeline decodes. Concept only: the simulator makes CCSDS directly and nothing converts CAN to CCSDS.",
+     "can_go_wrong": "Because it does not exist, no bus fault, SecOC rejection or fault code can reach the fleet. That is the main gap between the two halves.",
+     "impl": []
+    },
+    {
+     "id": "uplink2",
+     "name": "Uplink",
+     "x": 39,
+     "y": 19,
+     "w": 8,
+     "h": 5,
+     "kind": "concept",
+     "sub": [
+      "radio to ground"
+     ],
+     "what": "The radio link to the ground. See level 0 for how it is simulated.",
+     "can_go_wrong": "Loss and repeats; detected on the ground, see level 1.",
+     "impl": []
+    }
+   ],
+   "edges": [
+    {
+     "id": "e_valve_bus",
+     "from": "valve",
+     "to": "bus",
+     "label": "frames + CRC",
+     "route": [
+      [
+       6,
+       8
+      ],
+      [
+       6,
+       12
+      ]
+     ],
+     "kind": "real",
+     "what": "CAN frames; each carries a CRC that catches accidental corruption.",
+     "can_go_wrong": "A corrupted frame: crc.verify_crc8 detects it (the controller does this in hardware on a real bus).",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "crc.crc8_sae_j1850"
+      },
+      {
+       "lang": "py",
+       "ref": "crc.verify_crc8"
+      }
+     ]
+    },
+    {
+     "id": "e_sensor_bus",
+     "from": "sensor",
+     "to": "bus",
+     "label": "",
+     "route": [
+      [
+       19,
+       8
+      ],
+      [
+       19,
+       12
+      ]
+     ],
+     "kind": "real",
+     "what": "The sensor's frames on the bus.",
+     "can_go_wrong": "See the bus box.",
+     "impl": []
+    },
+    {
+     "id": "e_gateway_bus",
+     "from": "gateway",
+     "to": "bus",
+     "label": "",
+     "route": [
+      [
+       31,
+       8
+      ],
+      [
+       31,
+       12
+      ]
+     ],
+     "kind": "real",
+     "what": "The gateway's frames on the bus.",
+     "can_go_wrong": "See the bus box.",
+     "impl": []
+    },
+    {
+     "id": "e_secoc",
+     "from": "sensor",
+     "to": "gateway",
+     "label": "SecOC",
+     "route": [
+      [
+       23,
+       5.5
+      ],
+      [
+       27,
+       5.5
+      ]
+     ],
+     "kind": "real",
+     "what": "The authenticated message from sender to receiver: data, truncated freshness counter, truncated MAC.",
+     "can_go_wrong": "A replay, a forgery, or a receiver that lost the counter. verify returns REPLAY, MAC_FAIL or OUT_OF_WINDOW; resync recovers the counter.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcSender.protect"
+      },
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcReceiver.verify"
+      }
+     ]
+    },
+    {
+     "id": "e_tester_bus",
+     "from": "tester",
+     "to": "bus",
+     "label": "UDS / ISO-TP",
+     "route": [
+      [
+       6,
+       19
+      ],
+      [
+       6,
+       15
+      ]
+     ],
+     "kind": "real",
+     "what": "The tester's request and the ECU's reply, split into 8-byte CAN frames by ISO-TP.",
+     "can_go_wrong": "A missing or out-of-order frame. IsoTpReassembler records wrong_sequence, timeout and similar errors.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.segment"
+      },
+      {
+       "lang": "py",
+       "ref": "isotp.IsoTpReassembler.feed"
+      },
+      {
+       "lang": "py",
+       "ref": "isotp.build_flow_control"
+      }
+     ]
+    },
+    {
+     "id": "e_bus_tel",
+     "from": "bus",
+     "to": "telematics",
+     "label": "reads CAN",
+     "route": [
+      [
+       34,
+       13.5
+      ],
+      [
+       39,
+       13.5
+      ]
+     ],
+     "kind": "concept",
+     "what": "The bridge: the telematics unit reading CAN. Concept only.",
+     "can_go_wrong": "Not implemented, so nothing on the bus can be reported to the fleet.",
+     "impl": []
+    },
+    {
+     "id": "e_tel_up",
+     "from": "telematics",
+     "to": "uplink2",
+     "label": "CCSDS packets",
+     "route": [
+      [
+       43,
+       15
+      ],
+      [
+       43,
+       19
+      ]
+     ],
+     "kind": "concept",
+     "what": "The bridge's output, packets in the format the ground pipeline decodes. Concept only: sim.simulate_fleet makes these directly.",
+     "can_go_wrong": "Not implemented.",
+     "impl": [],
+     "label_side": "left"
+    }
+   ],
+   "narrow_order": [
+    "valve",
+    "sensor",
+    "gateway",
+    "bus",
+    "tester",
+    "telematics",
+    "uplink2"
+   ]
   }
  },
  "faults": [],

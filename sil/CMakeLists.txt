@@ -8,7 +8,10 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Warnings apply to project targets only, never to GoogleTest.
 add_library(sil_warnings INTERFACE)
-target_compile_options(sil_warnings INTERFACE -Wall -Wextra -Wpedantic -Werror)
+target_compile_options(sil_warnings INTERFACE -Wall -Wextra -Wpedantic -Werror
+  # No fused multiply-add: clang contracts by default on FMA targets, gcc does not,
+  # and bit-identical results across compilers are a requirement.
+  -ffp-contract=off)
 
 # The only external dependency, pinned to an exact release.
 include(FetchContent)
@@ -26,7 +29,8 @@ add_library(sil_core STATIC
   src/scheduler.cpp
   src/fault_confinement.cpp
   src/in_process_bus.cpp
-  src/candump_logger.cpp)
+  src/candump_logger.cpp
+  src/plant.cpp)
 
 # SocketCAN exists only on Linux; elsewhere the class is simply not built.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -46,7 +50,8 @@ add_executable(sil_tests
   tests/fault_confinement_test.cpp
   tests/bus_test.cpp
   tests/candump_test.cpp
-  tests/socketcan_test.cpp)
+  tests/socketcan_test.cpp
+  tests/plant_test.cpp)
 target_compile_definitions(sil_tests PRIVATE SIL_TESTDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/testdata")
 target_link_libraries(sil_tests PRIVATE sil_core sil_warnings GTest::gtest_main)
 gtest_discover_tests(sil_tests DISCOVERY_TIMEOUT 60)

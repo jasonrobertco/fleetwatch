@@ -1,0 +1,70 @@
+# case lines: state <case> <initial|pass|stuck|none> | resp <case> <hex> | frame <case> <P|C> <can id hex> <8 bytes hex>
+# P = built by the Python side, C = the C++ ECU/endpoint must produce exactly this.
+state uds_initial initial
+resp uds_initial 59024f01181c400116294001280040
+frame uds_initial P 7E0 031902ff00000000
+frame uds_initial C 7E8 100f59024f01181c
+frame uds_initial P 7E0 3000000000000000
+frame uds_initial C 7E8 2140011629400128
+frame uds_initial C 7E8 2200400000000000
+state uds_all_pass pass
+resp uds_all_pass 59024f
+frame uds_all_pass P 7E0 031902ff00000000
+frame uds_all_pass C 7E8 0359024f00000000
+state uds_stuck_confirmed stuck
+resp uds_stuck_confirmed 59024f0116290b
+frame uds_stuck_confirmed P 7E0 031902ff00000000
+frame uds_stuck_confirmed C 7E8 0759024f0116290b
+state uds_nrc_service initial
+resp uds_nrc_service 7f2211
+frame uds_nrc_service P 7E0 0322f19000000000
+frame uds_nrc_service C 7E8 037f221100000000
+state uds_nrc_subfunction initial
+resp uds_nrc_subfunction 7f1912
+frame uds_nrc_subfunction P 7E0 031901ff00000000
+frame uds_nrc_subfunction C 7E8 037f191200000000
+state uds_nrc_length initial
+resp uds_nrc_length 7f1913
+frame uds_nrc_length P 7E0 0219020000000000
+frame uds_nrc_length C 7E8 037f191300000000
+state isotp_long none
+resp isotp_long 030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960676e757c838a
+frame isotp_long P 7E0 3000000000000000
+frame isotp_long C 7E8 1082030a11181f26
+frame isotp_long C 7E8 212d343b42495057
+frame isotp_long C 7E8 225e656c737a8188
+frame isotp_long C 7E8 238f969da4abb2b9
+frame isotp_long C 7E8 24c0c7ced5dce3ea
+frame isotp_long C 7E8 25f1f8ff060d141b
+frame isotp_long C 7E8 26222930373e454c
+frame isotp_long C 7E8 27535a61686f767d
+frame isotp_long C 7E8 28848b9299a0a7ae
+frame isotp_long C 7E8 29b5bcc3cad1d8df
+frame isotp_long C 7E8 2ae6edf4fb020910
+frame isotp_long C 7E8 2b171e252c333a41
+frame isotp_long C 7E8 2c484f565d646b72
+frame isotp_long C 7E8 2d7980878e959ca3
+frame isotp_long C 7E8 2eaab1b8bfc6cdd4
+frame isotp_long C 7E8 2fdbe2e9f0f7fe05
+frame isotp_long C 7E8 200c131a21282f36
+frame isotp_long C 7E8 213d444b52596067
+frame isotp_long C 7E8 226e757c838a0000
+frame isotp_long P 7E8 1082030a11181f26
+frame isotp_long P 7E8 212d343b42495057
+frame isotp_long P 7E8 225e656c737a8188
+frame isotp_long P 7E8 238f969da4abb2b9
+frame isotp_long P 7E8 24c0c7ced5dce3ea
+frame isotp_long P 7E8 25f1f8ff060d141b
+frame isotp_long P 7E8 26222930373e454c
+frame isotp_long P 7E8 27535a61686f767d
+frame isotp_long P 7E8 28848b9299a0a7ae
+frame isotp_long P 7E8 29b5bcc3cad1d8df
+frame isotp_long P 7E8 2ae6edf4fb020910
+frame isotp_long P 7E8 2b171e252c333a41
+frame isotp_long P 7E8 2c484f565d646b72
+frame isotp_long P 7E8 2d7980878e959ca3
+frame isotp_long P 7E8 2eaab1b8bfc6cdd4
+frame isotp_long P 7E8 2fdbe2e9f0f7fe05
+frame isotp_long P 7E8 200c131a21282f36
+frame isotp_long P 7E8 213d444b52596067
+frame isotp_long P 7E8 226e757c838a0000

@@ -27,12 +27,31 @@ Ecu::Ecu(Bus& bus, EcuConfig config)
       pid_(pid_config()),
       dtcs_{Dtc(ecu_params::kDtcSensorRange, ecu_params::kConfirmRuns),
             Dtc(ecu_params::kDtcSensorStuck, ecu_params::kConfirmRuns),
-            Dtc(ecu_params::kDtcSetpointNotReached, ecu_params::kConfirmRuns)} {
-  node_ = bus_.attach("ecu", [this](const CanFrame& f, Nanos) {
+            Dtc(ecu_params::kDtcSetpointNotReached, ecu_params::kConfirmRuns)},
+      uds_([this] { return dtc_records(); }, dtc_bit::kSupportedMask),
+      isotp_(IsoTpEndpoint::Config{kUdsResponseId, kUdsRequestId},
+             [this](const CanFrame& f, Nanos now) { bus_.transmit(node_, f, now); },
+             [this](std::span<const std::uint8_t> m, Nanos now) { on_request(m, now); }) {
+  node_ = bus_.attach("ecu", [this](const CanFrame& f, Nanos when) {
     if (f.id == dbc::PlantSensor::kId) {
       if (const auto m = dbc::PlantSensor::unpack(f.payload())) on_sample(m->fluid_temp, m->sensor_seq);
+    } else if (f.id == kUdsRequestId) {
+      isotp_.on_frame(f, when);
     }
   });
+}
+
+std::vector<DtcRecord> Ecu::dtc_records() const {
+  std::vector<DtcRecord> out;
+  for (const Dtc& d : dtcs_) out.push_back(DtcRecord{d.code(), d.status()});
+  return out;
+}
+
+void Ecu::on_request(std::span<const std::uint8_t> request, Nanos now) {
+  ++diag_requests_;
+  const auto response = uds_.handle(request);
+  isotp_.abort_send();  // the tester moved on; drop any response still in progress
+  isotp_.send(response, now);
 }
 
 void Ecu::on_sample(double temp_c, std::uint64_t seq) {
@@ -46,6 +65,7 @@ void Ecu::on_sample(double temp_c, std::uint64_t seq) {
 }
 
 void Ecu::control_step(Nanos now) {
+  isotp_.tick(now);
   if (have_sample_ && fresh_) {
     valve_cmd_pct_ = pid_.update(config_.setpoint_c, measured_c_);
     fresh_ = false;

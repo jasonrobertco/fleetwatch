@@ -18,18 +18,30 @@
 // With no new samples (bus-off, heavy loss) the monitors keep judging the last good
 // sample; there is no separate "sensor missing" monitor.
 //
+// Diagnostics: ISO-TP on 0x7E0 (request) / 0x7E8 (response) with the UDS services in
+// uds_server.hpp. Frames are handled in the receive handler, i.e. at the moment of
+// delivery; the 1 kHz task only ticks the ISO-TP timers (STmin, N_Bs, N_Cr). A new
+// request abandons a response still being sent.
+//
 // FaultFlags (ECU_TELEMETRY): bit0/1/2 = range/stuck/setpoint monitor failing now;
 // bit8/9/10 = the same DTC confirmed.
 
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
+#include <vector>
 
 #include "sil/bus.hpp"
 #include "sil/dtc.hpp"
+#include "sil/isotp.hpp"
 #include "sil/pid.hpp"
+#include "sil/uds_server.hpp"
 
 namespace sil {
+
+inline constexpr std::uint32_t kUdsRequestId = 0x7E0;
+inline constexpr std::uint32_t kUdsResponseId = 0x7E8;
 
 struct EcuConfig {
   double setpoint_c = 50.0;
@@ -61,15 +73,22 @@ class Ecu {
   std::uint64_t fault_flags() const;
   std::uint64_t samples_received() const { return samples_; }
   const Pid& pid() const { return pid_; }
+  const IsoTpEndpoint& isotp() const { return isotp_; }
+  std::uint64_t diag_requests() const { return diag_requests_; }
 
  private:
   void on_sample(double temp_c, std::uint64_t seq);
+  void on_request(std::span<const std::uint8_t> request, Nanos now);
+  std::vector<DtcRecord> dtc_records() const;
 
   Bus& bus_;
   EcuConfig config_;
   NodeId node_ = 0;
   Pid pid_;
   std::array<Dtc, kDtcCount> dtcs_;
+  UdsServer uds_;
+  IsoTpEndpoint isotp_;
+  std::uint64_t diag_requests_ = 0;
 
   // Latest sample.
   bool have_sample_ = false;

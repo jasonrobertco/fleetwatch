@@ -31,7 +31,10 @@ add_library(sil_core STATIC
   src/in_process_bus.cpp
   src/candump_logger.cpp
   src/plant.cpp
-  src/ecu.cpp)
+  src/ecu.cpp
+  src/isotp.cpp
+  src/uds_server.cpp
+  src/tester.cpp)
 
 # SocketCAN exists only on Linux; elsewhere the class is simply not built.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -53,7 +56,9 @@ add_executable(sil_tests
   tests/candump_test.cpp
   tests/socketcan_test.cpp
   tests/plant_test.cpp
-  tests/ecu_test.cpp)
+  tests/ecu_test.cpp
+  tests/isotp_test.cpp
+  tests/diag_test.cpp)
 target_compile_definitions(sil_tests PRIVATE SIL_TESTDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/testdata")
 target_link_libraries(sil_tests PRIVATE sil_core sil_warnings GTest::gtest_main)
 gtest_discover_tests(sil_tests DISCOVERY_TIMEOUT 60)

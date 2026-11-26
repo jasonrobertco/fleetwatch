@@ -137,9 +137,15 @@ TEST(IsoTp, StMinSpacesConsecutiveFrames) {
     p.settle(now);
     std::size_t n = 0;
     for (const auto& f : p.all) n += (f.data[0] >> 4) == 2;
-    if (now == 4 * kMs) EXPECT_EQ(n, 1U);
-    if (now == 5 * kMs) EXPECT_EQ(n, 2U);
-    if (now == 10 * kMs) EXPECT_EQ(n, 3U);
+    if (now == 4 * kMs) {
+      EXPECT_EQ(n, 1U);
+    }
+    if (now == 5 * kMs) {
+      EXPECT_EQ(n, 2U);
+    }
+    if (now == 10 * kMs) {
+      EXPECT_EQ(n, 3U);
+    }
   }
   ASSERT_EQ(p.got_b.size(), 1U);
   EXPECT_EQ(p.got_b[0], msg);

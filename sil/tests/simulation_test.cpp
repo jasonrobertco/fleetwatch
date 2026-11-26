@@ -184,8 +184,12 @@ TEST(Simulation, LatencySpikeCausesDeadlineMissesOnlyInTheTargetedTask) {
 TEST(Simulation, EcuDriftStretchesItsTaskPeriodsAndIsLoggedAsGroundTruth) {
   Scn r(std::string(kBase) + "[clock]\ndrift_ppm = 100\noffset_ns = -2500000\n", 3);
   for (const auto& t : r.sim->report().tasks) {
-    if (t.name == "ecu_100hz") EXPECT_EQ(t.period_ns, 9'999'000);  // 10 ms / (1 + 100e-6), rounded
-    if (t.name == "plant_1k") EXPECT_EQ(t.period_ns, 1'000'000);
+    if (t.name == "ecu_100hz") {
+      EXPECT_EQ(t.period_ns, 9'999'000);
+    }  // 10 ms / (1 + 100e-6), rounded
+    if (t.name == "plant_1k") {
+      EXPECT_EQ(t.period_ns, 1'000'000);
+    }
   }
   const auto ev = events(r.lines());
   ASSERT_GE(ev.size(), 3U);

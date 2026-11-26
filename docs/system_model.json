@@ -4,7 +4,8 @@
   "l0",
   "l1",
   "l1-walk",
-  "l2"
+  "l2",
+  "l3"
  ],
  "levels": {
   "l0": {
@@ -933,7 +934,8 @@
        "lang": "py",
        "ref": "uds.SecurityAccessServer"
       }
-     ]
+     ],
+     "child": "l3"
     },
     {
      "id": "sensor",
@@ -1246,6 +1248,349 @@
     "tester",
     "telematics",
     "uplink2"
+   ]
+  },
+  "l3": {
+   "id": "l3",
+   "type": "diagram",
+   "crumb": "Valve ECU",
+   "title": "Level 3: the valve controller ECU",
+   "intro": "Inside the valve controller. The ECU software is being built as a C++ SIL harness on the sil branch (in progress): control task, fault monitors, DTC manager, diagnostic server, NVM. What exists in Python today is only the tester-side and algorithm models: decode_dtc_status, SecurityAccessServer, FaultConfinement and verify_update.",
+   "parent": {
+    "level": "l2",
+    "box": "valve"
+   },
+   "canvas": {
+    "w": 48,
+    "h": 31
+   },
+   "boxes": [
+    {
+     "id": "control",
+     "name": "Control task",
+     "x": 2,
+     "y": 3,
+     "w": 10,
+     "h": 5,
+     "kind": "planned",
+     "sub": [
+      "1 kHz PID",
+      "valve position"
+     ],
+     "what": "The loop that moves the valve to its setpoint: a PID controller running at 1 kHz.",
+     "can_go_wrong": "The valve cannot reach the setpoint. The fault monitors watch for that.",
+     "impl": []
+    },
+    {
+     "id": "monitors",
+     "name": "Fault monitors",
+     "x": 17,
+     "y": 3,
+     "w": 10,
+     "h": 5,
+     "kind": "planned",
+     "sub": [
+      "out of range",
+      "stuck",
+      "setpoint not reached"
+     ],
+     "what": "Checks that run next to the control loop and decide a test has failed.",
+     "can_go_wrong": "A sensor stuck at a plausible value passes the out-of-range check; the stuck check exists to catch it. The fleet pipeline cannot see this at all.",
+     "impl": []
+    },
+    {
+     "id": "dtc",
+     "name": "DTC manager",
+     "x": 33,
+     "y": 3,
+     "w": 10,
+     "h": 5,
+     "kind": "planned",
+     "sub": [
+      "status bits 0,1,2,3,6",
+      "decode_dtc_status"
+     ],
+     "what": "Keeps each fault code's status byte. Bits used here: 0 testFailed, 1 testFailedThisOperationCycle, 2 pendingDTC, 3 confirmedDTC, 6 testNotCompletedThisOperationCycle.",
+     "can_go_wrong": "A fault becomes confirmed only after it repeats. diagnostics.decode_dtc_status splits the byte into flags on the tester side; confirmed codes never reach the fleet pipeline.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "diagnostics.decode_dtc_status"
+      },
+      {
+       "lang": "py",
+       "ref": "diagnostics.format_dtc"
+      }
+     ]
+    },
+    {
+     "id": "nvm",
+     "name": "NVM",
+     "x": 2,
+     "y": 13,
+     "w": 10,
+     "h": 5,
+     "kind": "planned",
+     "sub": [
+      "DTC memory",
+      "rollback floor"
+     ],
+     "what": "Non-volatile memory: fault-code memory and the anti-rollback floor survive power-off.",
+     "can_go_wrong": "A signed but older firmware image. firmware.verify_update returns ROLLBACK when the version is below the floor.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "firmware.verify_update"
+      }
+     ]
+    },
+    {
+     "id": "hsm",
+     "name": "Key storage",
+     "x": 17,
+     "y": 13,
+     "w": 10,
+     "h": 5,
+     "kind": "concept",
+     "sub": [
+      "HSM",
+      "secrets and keys"
+     ],
+     "what": "Protected storage (an HSM) for the SecurityAccess secret and the SecOC and firmware keys.",
+     "can_go_wrong": "Key extraction. Not modelled: the Python code takes keys as plain arguments.",
+     "impl": []
+    },
+    {
+     "id": "diag",
+     "name": "Diagnostic server",
+     "x": 33,
+     "y": 13,
+     "w": 10,
+     "h": 5,
+     "kind": "planned",
+     "sub": [
+      "UDS 0x19, 0x27"
+     ],
+     "what": "The ECU side of UDS: answers 0x19 (read fault codes) and 0x27 (unlock with seed and key).",
+     "can_go_wrong": "Wrong keys. uds.SecurityAccessServer counts failed attempts and locks out; 0x19 serving is not implemented in Python.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "uds.SecurityAccessServer"
+      },
+      {
+       "lang": "py",
+       "ref": "uds.SecurityAccessServer.send_key"
+      }
+     ]
+    },
+    {
+     "id": "can",
+     "name": "CAN controller",
+     "x": 33,
+     "y": 21,
+     "w": 10,
+     "h": 5,
+     "kind": "planned",
+     "sub": [
+      "TEC / REC counters"
+     ],
+     "what": "Sends and receives frames and counts errors (TEC, REC) so a failing node silences itself.",
+     "can_go_wrong": "A node that keeps failing goes error passive at 128 and bus-off above 255. can_bus.FaultConfinement models the counters; it is detected on the vehicle only.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement"
+      }
+     ]
+    },
+    {
+     "id": "bus3",
+     "name": "Powertrain CAN bus",
+     "x": 2,
+     "y": 28,
+     "w": 41,
+     "h": 2,
+     "kind": "concept",
+     "what": "The bus this ECU is attached to; see level 2.",
+     "can_go_wrong": "See level 2.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.BusMonitor"
+      }
+     ]
+    }
+   ],
+   "edges": [
+    {
+     "id": "e_ctl_mon",
+     "from": "control",
+     "to": "monitors",
+     "label": "signals",
+     "route": [
+      [
+       12,
+       5.5
+      ],
+      [
+       17,
+       5.5
+      ]
+     ],
+     "kind": "concept",
+     "what": "Position, setpoint and sensor values.",
+     "can_go_wrong": "See the fault monitors.",
+     "impl": []
+    },
+    {
+     "id": "e_mon_dtc",
+     "from": "monitors",
+     "to": "dtc",
+     "label": "test results",
+     "route": [
+      [
+       27,
+       5.5
+      ],
+      [
+       33,
+       5.5
+      ]
+     ],
+     "kind": "concept",
+     "what": "Pass or fail for each monitor.",
+     "can_go_wrong": "See the DTC manager.",
+     "impl": []
+    },
+    {
+     "id": "e_dtc_nvm",
+     "from": "dtc",
+     "to": "nvm",
+     "label": "persist",
+     "route": [
+      [
+       36,
+       8
+      ],
+      [
+       36,
+       11
+      ],
+      [
+       7,
+       11
+      ],
+      [
+       7,
+       13
+      ]
+     ],
+     "kind": "concept",
+     "what": "Fault codes written to non-volatile memory.",
+     "can_go_wrong": "Not implemented.",
+     "impl": []
+    },
+    {
+     "id": "e_dtc_diag",
+     "from": "dtc",
+     "to": "diag",
+     "label": "DTC records",
+     "route": [
+      [
+       40,
+       8
+      ],
+      [
+       40,
+       13
+      ]
+     ],
+     "kind": "concept",
+     "what": "Records the diagnostic server reports to a tester.",
+     "can_go_wrong": "Not implemented in Python; diagnostics.parse_read_dtc_by_status_mask is the tester-side parser.",
+     "impl": []
+    },
+    {
+     "id": "e_hsm_diag",
+     "from": "hsm",
+     "to": "diag",
+     "label": "secret",
+     "route": [
+      [
+       27,
+       15.5
+      ],
+      [
+       33,
+       15.5
+      ]
+     ],
+     "kind": "concept",
+     "what": "The SecurityAccess secret.",
+     "can_go_wrong": "Not modelled.",
+     "impl": []
+    },
+    {
+     "id": "e_diag_can",
+     "from": "diag",
+     "to": "can",
+     "label": "ISO-TP frames",
+     "route": [
+      [
+       38,
+       18
+      ],
+      [
+       38,
+       21
+      ]
+     ],
+     "kind": "real",
+     "what": "Responses split into 8-byte frames by ISO-TP.",
+     "can_go_wrong": "See level 4.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.segment"
+      }
+     ]
+    },
+    {
+     "id": "e_can_bus",
+     "from": "can",
+     "to": "bus3",
+     "label": "CAN frames",
+     "route": [
+      [
+       38,
+       26
+      ],
+      [
+       38,
+       28
+      ]
+     ],
+     "kind": "real",
+     "what": "Frames on the wire.",
+     "can_go_wrong": "See level 4.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "crc.crc8_sae_j1850"
+      }
+     ]
+    }
+   ],
+   "narrow_order": [
+    "control",
+    "monitors",
+    "dtc",
+    "nvm",
+    "hsm",
+    "diag",
+    "can",
+    "bus3"
    ]
   }
  },

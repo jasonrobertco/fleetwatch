@@ -42,11 +42,12 @@ struct Event {
   dbc::HarnessEventEventCode code;
   std::int64_t arg;
 };
-std::vector<Event> events(const std::vector<Line>& log) {
+std::vector<Event> events(const std::vector<Line>& log, bool keep_sync = false) {
   std::vector<Event> out;
   for (const auto& l : log) {
     if (l.id != dbc::HarnessEvent::kId) continue;
     const auto m = dbc::HarnessEvent::unpack(l.data);
+    if (!keep_sync && m->event_code >= 32) continue;  // time-sync bookkeeping
     out.push_back({l.t, static_cast<dbc::HarnessEventEventCode>(m->event_code), m->event_arg});
   }
   return out;
@@ -207,4 +208,51 @@ TEST(Simulation, NominalReachesTheSetpointWithNoFaultsAndAnsweredPolls) {
   const auto c = r.sim->tester().counters();
   EXPECT_EQ(c.missed_responses, 0U);
   EXPECT_EQ(c.positive_responses, c.requests_sent);
+}
+
+TEST(Simulation, TimeSyncPullsADriftingOffsetClockInAndLogsTheEvidence) {
+  Scn r(std::string(kBase) + "[clock]\ndrift_ppm = 100\noffset_ns = 5000000\n", 10);
+  using C = dbc::HarnessEventEventCode;
+  std::vector<Event> truth, est, at_est;
+  for (const auto& e : events(r.lines(), true)) {
+    if (e.code == C::TrueClockOffset) truth.push_back(e);
+    if (e.code == C::SyncEstimate) est.push_back(e);
+    if (e.code == C::TrueClockOffsetAtEstimate) at_est.push_back(e);
+  }
+  ASSERT_GE(truth.size(), 95U);
+  EXPECT_NEAR(static_cast<double>(truth[0].arg), 5'000'500, 10);  // before the first exchange: the initial offset plus 5 ms of drift
+  ASSERT_EQ(est.size(), at_est.size());
+  EXPECT_GE(est.size(), 95U);
+  EXPECT_NEAR(static_cast<double>(est[0].arg), 5e6, 2e5);  // the first estimate is within 0.2 ms
+  // Once converged the error is drift over one period (10 us) plus the estimate bias, which comes
+  // from queueing: a frame already on the wire delays SYNC by up to one frame time (264 us),
+  // which biases the estimate by half of that, 132 us.
+  for (std::size_t i = 3; i < truth.size(); ++i) EXPECT_LT(std::abs(truth[i].arg), 150'000) << i;
+  EXPECT_EQ(r.sim->ptp_master().counters().syncs_sent, truth.size());
+  EXPECT_EQ(r.sim->ptp_slave().counters().exchanges_abandoned, 0U);
+}
+
+TEST(Simulation, SyncCanBeDisabledAndThenTheOffsetJustDrifts) {
+  Scn r(std::string(kBase) + "[clock]\ndrift_ppm = 100\noffset_ns = 1000\n[sync]\nperiod_ms = 0\n", 5);
+  for (const auto& e : events(r.lines(), true)) EXPECT_LT(static_cast<int>(e.code), 32);
+  EXPECT_NEAR(static_cast<double>(r.sim->ecu_clock().true_offset(5'000'000'000)), 1000 + 500'000, 1);
+}
+
+TEST(Simulation, LostSyncFramesDoNotBreakExchanges) {
+  Scn r(std::string(kBase) + "[fault.frame_loss]\nids = 0x7A0, 0x7A1, 0x7A2\nprob = 0.3\nstart_s = 0\n"
+        "[clock]\ndrift_ppm = 20\noffset_ns = 2000000\n", 20);
+  const auto& s = r.sim->ptp_slave().counters();
+  EXPECT_GT(s.estimates, 70U);
+  EXPECT_LT(s.estimates, 180U);  // some exchanges lost, not all
+  using C = dbc::HarnessEventEventCode;
+  std::vector<Event> est, at_est;
+  for (const auto& e : events(r.lines(), true)) {
+    if (e.code == C::SyncEstimate) est.push_back(e);
+    if (e.code == C::TrueClockOffsetAtEstimate) at_est.push_back(e);
+  }
+  ASSERT_EQ(est.size(), at_est.size());
+  for (std::size_t i = 0; i < est.size(); ++i) {
+    // Every estimate is of its own exchange: it matches the true offset to within the queueing bias (half a frame time).
+    EXPECT_LT(std::abs(est[i].arg - at_est[i].arg), 150'000) << i;
+  }
 }

@@ -5,6 +5,7 @@
 //   [ecu]                 setpoint_c
 //   [diag]                poll_period_ms     tester poll period (default 20)
 //   [clock]               drift_ppm, offset_ns   ECU oscillator error and initial offset
+//   [sync]                period_ms (default 100; 0 disables), servo_gain (0..1, default 1)
 //   [fault.sensor_stuck]  start_s, end_s
 //   [fault.bus_off]       node (ecu|plant), start_s, end_s
 //   [fault.frame_loss]    ids (comma list, 0x080 style), prob, burst, start_s, end_s
@@ -33,6 +34,8 @@ struct ScenarioConfig {
   double poll_period_ms = 20.0;
   double clock_drift_ppm = 0.0;
   std::int64_t clock_offset_ns = 0;
+  double sync_period_ms = 100.0;
+  double sync_servo_gain = 1.0;
 
   FaultWindow sensor_stuck;
 

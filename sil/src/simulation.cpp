@@ -18,6 +18,7 @@ constexpr Nanos kCostPlant = 30 * kUs;
 constexpr Nanos kCostEcuFast = 120 * kUs;
 constexpr Nanos kCostEcuTelemetry = 200 * kUs;
 constexpr Nanos kCostTester = 20 * kUs;
+constexpr Nanos kCostPtp = 20 * kUs;
 
 constexpr std::uint64_t kStreamLoss = 2;
 
@@ -41,7 +42,18 @@ Simulation::Simulation(ScenarioConfig config, RunMode mode, std::ostream& candum
   plant_ = std::make_unique<Plant>(bus_, PlantParams{}, cfg_.seed);
   ecu_ = std::make_unique<Ecu>(bus_, EcuConfig{cfg_.setpoint_c});
   tester_ = std::make_unique<Tester>(bus_);
-  harness_node_ = bus_.attach("harness", nullptr);
+  harness_node_ = bus_.attach("harness", [this](const CanFrame& f, Nanos when) {
+    if (ptp_master_) ptp_master_->on_frame(f, when);
+  });
+  ptp_master_ = std::make_unique<PtpMaster>(bus_, harness_node_);
+  ptp_slave_ = std::make_unique<PtpSlave>(
+      bus_, ecu_->node(), ecu_clock_, static_cast<int>(std::llround(cfg_.sync_servo_gain * 1000.0)),
+      [this](Nanos when, Nanos estimate, Nanos true_offset) {
+        // Ground truth for the estimation error: the estimate and the true offset at the same instant.
+        log_event(dbc::HarnessEventEventCode::SyncEstimate, estimate, when);
+        log_event(dbc::HarnessEventEventCode::TrueClockOffsetAtEstimate, true_offset, when);
+      });
+  ecu_->set_aux_handler([this](const CanFrame& f, Nanos when) { ptp_slave_->on_frame(f, when); });
 
   bus_.set_fault_hook([this](NodeId s, const CanFrame& f, Nanos t) { return on_frame_attempt(s, f, t); });
 
@@ -61,6 +73,13 @@ Simulation::Simulation(ScenarioConfig config, RunMode mode, std::ostream& candum
   add("ecu_100hz", ecu_clock_.scale_period(10 * kMs), ecu_clock_.scale_period(2300 * kUs), kCostEcuTelemetry,
       [this](Nanos now) { ecu_->monitor_step(now); });
   add("tester", to_ns(cfg_.poll_period_ms / 1000.0), kMs, kCostTester, [this](Nanos now) { tester_->poll(now); });
+
+  if (cfg_.sync_period_ms > 0) {
+    add("ptp_master", to_ns(cfg_.sync_period_ms / 1000.0), 5 * kMs, kCostPtp, [this](Nanos now) {
+      log_event(dbc::HarnessEventEventCode::TrueClockOffset, ecu_clock_.true_offset(now), now);
+      ptp_master_->send_sync(now);
+    });
+  }
 
   if (cfg_.latency_spike.enabled) {
     const auto it = std::find(task_names_.begin(), task_names_.end(), cfg_.latency_spike.task);
@@ -161,6 +180,8 @@ RunReport Simulation::report() const {
   r.frames_dropped_by_fault = frames_dropped_;
   r.trace_hash = sched_.trace_hash();
   r.tester = tester_->counters();
+  r.ptp_master = ptp_master_->counters();
+  r.ptp_slave = ptp_slave_->counters();
   r.ecu_diag_requests = ecu_->diag_requests();
   return r;
 }

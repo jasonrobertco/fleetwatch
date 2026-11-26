@@ -131,12 +131,18 @@ TEST(DbcTyped, TelemetryRoundTripMixesIntelAndMotorola) {
   EXPECT_EQ(back->fault_flags, 258U);
 }
 
-TEST(DbcTyped, SixtyFourBitTimestampIsExact) {
+TEST(DbcTyped, FiftySixBitSignedTimestampAndSequenceAreExact) {
   PtpSync s;
-  s.sync_t1_ns = 1700000000123456789ULL;
-  const auto back = PtpSync::unpack(s.pack());
+  s.sync_t1_ns = 36028797018963967LL;  // 2^55 - 1: would not survive a double
+  s.sync_seq = 200;
+  auto back = PtpSync::unpack(s.pack());
   ASSERT_TRUE(back.has_value());
-  EXPECT_EQ(back->sync_t1_ns, 1700000000123456789ULL);  // would not survive a double
+  EXPECT_EQ(back->sync_t1_ns, 36028797018963967LL);
+  EXPECT_EQ(back->sync_seq, 200U);
+  s.sync_t1_ns = -5'000'000;  // an ECU clock that reads before the epoch
+  back = PtpSync::unpack(s.pack());
+  EXPECT_EQ(back->sync_t1_ns, -5'000'000);
+  EXPECT_EQ(back->sync_seq, 200U);
 }
 
 TEST(DbcTyped, SignedFiftySixBitArgRoundTrips) {

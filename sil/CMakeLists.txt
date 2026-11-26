@@ -37,6 +37,7 @@ add_library(sil_core STATIC
   src/tester.cpp
   src/ini.cpp
   src/scenario.cpp
+  src/time_sync.cpp
   src/simulation.cpp)
 
 # SocketCAN exists only on Linux; elsewhere the class is simply not built.
@@ -66,6 +67,7 @@ add_executable(sil_tests
   tests/isotp_test.cpp
   tests/diag_test.cpp
   tests/scenario_test.cpp
+  tests/time_sync_test.cpp
   tests/simulation_test.cpp)
 target_compile_definitions(sil_tests PRIVATE
   SIL_TESTDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/testdata"

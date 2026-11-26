@@ -37,6 +37,8 @@ Ecu::Ecu(Bus& bus, EcuConfig config)
       if (const auto m = dbc::PlantSensor::unpack(f.payload())) on_sample(m->fluid_temp, m->sensor_seq);
     } else if (f.id == kUdsRequestId) {
       isotp_.on_frame(f, when);
+    } else if (aux_) {
+      aux_(f, when);
     }
   });
 }

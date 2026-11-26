@@ -136,22 +136,26 @@ struct PtpSync {
   static constexpr std::uint32_t kId = 0x7A0;
   static constexpr std::size_t kDlc = 8;
 
-  static constexpr Signal kSyncT1Ns{"SyncT1Ns", 0, 64, ByteOrder::Intel, false, 1.0, 0.0, "ns"};
+  static constexpr Signal kSyncT1Ns{"SyncT1Ns", 0, 56, ByteOrder::Intel, true, 1.0, 0.0, "ns"};
+  static constexpr Signal kSyncSeq{"SyncSeq", 56, 8, ByteOrder::Intel, false, 1.0, 0.0, ""};
 
-  static constexpr std::array<Signal, 1> kSignals{kSyncT1Ns};
+  static constexpr std::array<Signal, 2> kSignals{kSyncT1Ns, kSyncSeq};
 
-  std::uint64_t sync_t1_ns = 0;  // ns
+  std::int64_t sync_t1_ns = 0;  // ns
+  std::uint64_t sync_seq = 0;
 
   constexpr std::array<std::uint8_t, kDlc> pack() const {
     std::array<std::uint8_t, kDlc> d{};
-    insert_raw(d.data(), kDlc, kSyncT1Ns, encode_uint(kSyncT1Ns, sync_t1_ns));
+    insert_raw(d.data(), kDlc, kSyncT1Ns, encode_sint(kSyncT1Ns, sync_t1_ns));
+    insert_raw(d.data(), kDlc, kSyncSeq, encode_uint(kSyncSeq, sync_seq));
     return d;
   }
 
   static constexpr std::optional<PtpSync> unpack(std::span<const std::uint8_t> d) {
     if (d.size() < kDlc) return std::nullopt;
     PtpSync m;
-    m.sync_t1_ns = decode_uint(kSyncT1Ns, extract_raw(d.data(), kDlc, kSyncT1Ns));
+    m.sync_t1_ns = decode_sint(kSyncT1Ns, extract_raw(d.data(), kDlc, kSyncT1Ns));
+    m.sync_seq = decode_uint(kSyncSeq, extract_raw(d.data(), kDlc, kSyncSeq));
     return m;
   }
 };
@@ -161,22 +165,26 @@ struct PtpDelayReq {
   static constexpr std::uint32_t kId = 0x7A1;
   static constexpr std::size_t kDlc = 8;
 
-  static constexpr Signal kReqT3Ns{"ReqT3Ns", 0, 64, ByteOrder::Intel, false, 1.0, 0.0, "ns"};
+  static constexpr Signal kReqT3Ns{"ReqT3Ns", 0, 56, ByteOrder::Intel, true, 1.0, 0.0, "ns"};
+  static constexpr Signal kReqSeq{"ReqSeq", 56, 8, ByteOrder::Intel, false, 1.0, 0.0, ""};
 
-  static constexpr std::array<Signal, 1> kSignals{kReqT3Ns};
+  static constexpr std::array<Signal, 2> kSignals{kReqT3Ns, kReqSeq};
 
-  std::uint64_t req_t3_ns = 0;  // ns
+  std::int64_t req_t3_ns = 0;  // ns
+  std::uint64_t req_seq = 0;
 
   constexpr std::array<std::uint8_t, kDlc> pack() const {
     std::array<std::uint8_t, kDlc> d{};
-    insert_raw(d.data(), kDlc, kReqT3Ns, encode_uint(kReqT3Ns, req_t3_ns));
+    insert_raw(d.data(), kDlc, kReqT3Ns, encode_sint(kReqT3Ns, req_t3_ns));
+    insert_raw(d.data(), kDlc, kReqSeq, encode_uint(kReqSeq, req_seq));
     return d;
   }
 
   static constexpr std::optional<PtpDelayReq> unpack(std::span<const std::uint8_t> d) {
     if (d.size() < kDlc) return std::nullopt;
     PtpDelayReq m;
-    m.req_t3_ns = decode_uint(kReqT3Ns, extract_raw(d.data(), kDlc, kReqT3Ns));
+    m.req_t3_ns = decode_sint(kReqT3Ns, extract_raw(d.data(), kDlc, kReqT3Ns));
+    m.req_seq = decode_uint(kReqSeq, extract_raw(d.data(), kDlc, kReqSeq));
     return m;
   }
 };
@@ -186,22 +194,26 @@ struct PtpDelayResp {
   static constexpr std::uint32_t kId = 0x7A2;
   static constexpr std::size_t kDlc = 8;
 
-  static constexpr Signal kRespT4Ns{"RespT4Ns", 0, 64, ByteOrder::Intel, false, 1.0, 0.0, "ns"};
+  static constexpr Signal kRespT4Ns{"RespT4Ns", 0, 56, ByteOrder::Intel, true, 1.0, 0.0, "ns"};
+  static constexpr Signal kRespSeq{"RespSeq", 56, 8, ByteOrder::Intel, false, 1.0, 0.0, ""};
 
-  static constexpr std::array<Signal, 1> kSignals{kRespT4Ns};
+  static constexpr std::array<Signal, 2> kSignals{kRespT4Ns, kRespSeq};
 
-  std::uint64_t resp_t4_ns = 0;  // ns
+  std::int64_t resp_t4_ns = 0;  // ns
+  std::uint64_t resp_seq = 0;
 
   constexpr std::array<std::uint8_t, kDlc> pack() const {
     std::array<std::uint8_t, kDlc> d{};
-    insert_raw(d.data(), kDlc, kRespT4Ns, encode_uint(kRespT4Ns, resp_t4_ns));
+    insert_raw(d.data(), kDlc, kRespT4Ns, encode_sint(kRespT4Ns, resp_t4_ns));
+    insert_raw(d.data(), kDlc, kRespSeq, encode_uint(kRespSeq, resp_seq));
     return d;
   }
 
   static constexpr std::optional<PtpDelayResp> unpack(std::span<const std::uint8_t> d) {
     if (d.size() < kDlc) return std::nullopt;
     PtpDelayResp m;
-    m.resp_t4_ns = decode_uint(kRespT4Ns, extract_raw(d.data(), kDlc, kRespT4Ns));
+    m.resp_t4_ns = decode_sint(kRespT4Ns, extract_raw(d.data(), kDlc, kRespT4Ns));
+    m.resp_seq = decode_uint(kRespSeq, extract_raw(d.data(), kDlc, kRespSeq));
     return m;
   }
 };

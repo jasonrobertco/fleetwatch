@@ -111,11 +111,15 @@ ScenarioConfig parse_scenario(const std::string& text, const std::string& name) 
       else if (sec == "diag" && k == "poll_period_ms") c.poll_period_ms = to_double(v, sec, k);
       else if (sec == "clock" && k == "drift_ppm") c.clock_drift_ppm = to_double(v, sec, k);
       else if (sec == "clock" && k == "offset_ns") c.clock_offset_ns = to_i64(v, sec, k);
-      else if (sec == "scenario" || sec == "ecu" || sec == "diag" || sec == "clock") bad(sec, k, "unknown key");
+      else if (sec == "sync" && k == "period_ms") c.sync_period_ms = to_double(v, sec, k);
+      else if (sec == "sync" && k == "servo_gain") c.sync_servo_gain = to_double(v, sec, k);
+      else if (sec == "scenario" || sec == "sync" || sec == "ecu" || sec == "diag" || sec == "clock") bad(sec, k, "unknown key");
       else throw std::runtime_error("scenario: unknown section [" + sec + "]");
     }
   }
   if (c.duration_s <= 0) throw std::runtime_error("scenario: duration_s must be positive");
+  if (c.sync_period_ms < 0) throw std::runtime_error("scenario: sync period_ms must not be negative");
+  if (c.sync_servo_gain <= 0 || c.sync_servo_gain > 1) throw std::runtime_error("scenario: sync servo_gain must be in (0, 1]");
   if (c.poll_period_ms <= 0) throw std::runtime_error("scenario: poll_period_ms must be positive");
   return c;
 }
@@ -162,6 +166,8 @@ std::string scenario_to_json(const ScenarioConfig& c) {
   o << "    \"poll_period_ms\": " << num(c.poll_period_ms) << ",\n";
   o << "    \"clock_drift_ppm\": " << num(c.clock_drift_ppm) << ",\n";
   o << "    \"clock_offset_ns\": " << c.clock_offset_ns << ",\n";
+  o << "    \"sync_period_ms\": " << num(c.sync_period_ms) << ",\n";
+  o << "    \"sync_servo_gain\": " << num(c.sync_servo_gain) << ",\n";
   o << "    \"faults\": {\n";
   o << "      \"sensor_stuck\": " << (c.sensor_stuck.enabled ? "{" + window_json(c.sensor_stuck) + "}" : "null") << ",\n";
   o << "      \"bus_off\": "

@@ -28,6 +28,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -66,6 +67,8 @@ class Ecu {
   void monitor_step(Nanos now);
 
   NodeId node() const { return node_; }
+  // Frames the ECU does not handle itself (time sync) are passed to this hook with their delivery time.
+  void set_aux_handler(std::function<void(const CanFrame&, Nanos)> h) { aux_ = std::move(h); }
   const std::array<Dtc, kDtcCount>& dtcs() const { return dtcs_; }
   double setpoint_c() const { return config_.setpoint_c; }
   double measured_c() const { return measured_c_; }
@@ -89,6 +92,7 @@ class Ecu {
   UdsServer uds_;
   IsoTpEndpoint isotp_;
   std::uint64_t diag_requests_ = 0;
+  std::function<void(const CanFrame&, Nanos)> aux_;
 
   // Latest sample.
   bool have_sample_ = false;

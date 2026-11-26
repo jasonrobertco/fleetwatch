@@ -99,13 +99,15 @@ def summarise(path: pathlib.Path) -> dict:
     if sync_est and len(sync_est) == len(true_at_est):
         errs = [est - true for (_, est), (_, true) in zip(sync_est, true_at_est)]
         out["sync_estimates"] = len(errs)
-        out["sync_estimate_error_ns"] = {"mean": sum(errs) / len(errs), "max_abs": max(abs(e) for e in errs)}
+        out["sync_estimate_error_ns"] = {"min": min(errs), "max": max(errs), "mean": round(sum(errs) / len(errs), 1)}
     true_offsets = [(e["t"], e["arg"]) for e in events if e["event"] == "TrueClockOffset"]
     if true_offsets:
         out["true_offset_first_ns"] = true_offsets[0][1]
-        out["true_offset_last_ns"] = true_offsets[-1][1]
-        late = [abs(a) for t, a in true_offsets if t > true_offsets[-1][0] / 2]
-        out["true_offset_abs_max_second_half_ns"] = max(late)
+        out["true_offset_final_ns"] = true_offsets[-1][1]
+        settled = [abs(a) for _, a in true_offsets[3:]]  # skip the first exchanges while it converges
+        if settled:
+            out["true_offset_abs_max_after_convergence_ns"] = max(settled)
+            out["true_offset_abs_mean_after_convergence_ns"] = round(sum(settled) / len(settled), 1)
     run_json = path.with_name(path.name.replace(".candump.log", ".run.json"))
     if run_json.exists():
         tasks = json.loads(run_json.read_text())["scheduler"]["tasks"]

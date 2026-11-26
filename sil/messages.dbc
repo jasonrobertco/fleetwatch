@@ -22,13 +22,16 @@ BO_ 256 ECU_TELEMETRY: 8 ECU
  SG_ FaultFlags : 48|16@1+ (1,0) [0|65535] "" HARNESS
 
 BO_ 1952 PTP_SYNC: 8 HARNESS
- SG_ SyncT1Ns : 0|64@1+ (1,0) [0|0] "ns" ECU
+ SG_ SyncT1Ns : 0|56@1- (1,0) [0|0] "ns" ECU
+ SG_ SyncSeq : 56|8@1+ (1,0) [0|255] "" ECU
 
 BO_ 1953 PTP_DELAY_REQ: 8 ECU
- SG_ ReqT3Ns : 0|64@1+ (1,0) [0|0] "ns" HARNESS
+ SG_ ReqT3Ns : 0|56@1- (1,0) [0|0] "ns" HARNESS
+ SG_ ReqSeq : 56|8@1+ (1,0) [0|255] "" HARNESS
 
 BO_ 1954 PTP_DELAY_RESP: 8 HARNESS
- SG_ RespT4Ns : 0|64@1+ (1,0) [0|0] "ns" ECU
+ SG_ RespT4Ns : 0|56@1- (1,0) [0|0] "ns" ECU
+ SG_ RespSeq : 56|8@1+ (1,0) [0|255] "" ECU
 
 BO_ 2032 HARNESS_EVENT: 8 HARNESS
  SG_ EventCode : 0|8@1+ (1,0) [0|255] "" ECU
@@ -38,9 +41,9 @@ CM_ BU_ HARNESS "Simulation-only node. Its messages are ground truth, never prod
 CM_ BO_ 128 "Plant to ECU at 1 kHz. Fluid temperature, signed 16 bit big endian, 0.01 degC per count.";
 CM_ BO_ 144 "ECU to plant at 1 kHz. Commanded valve opening, 12 bit big endian crossing a byte boundary.";
 CM_ BO_ 256 "ECU to bus at 100 Hz. Mixes big endian (temperatures) and little endian (valve, counter, flags).";
-CM_ BO_ 1952 "Two-way time exchange. SYNC carries master send time t1. The slave notes its own receive time t2.";
-CM_ BO_ 1953 "Slave send time t3 in the slave clock. The master notes its receive time t4.";
-CM_ BO_ 1954 "Master receive time t4 of DELAY_REQ. The slave computes offset = ((t2 - t1) - (t4 - t3)) / 2.";
+CM_ BO_ 1952 "Two-way time exchange. SYNC carries master send time t1 (56 bit signed ns) and an exchange sequence number. The slave notes its own receive time t2.";
+CM_ BO_ 1953 "Slave send time t3 in the slave clock, same sequence number as the SYNC it answers. The master notes its receive time t4.";
+CM_ BO_ 1954 "Master receive time t4 of DELAY_REQ, same sequence number. The slave matches it to its pending exchange by sequence number, so lost frames cannot pair the wrong timestamps, and computes offset = ((t2 - t1) - (t4 - t3)) / 2.";
 CM_ BO_ 2032 "Harness-only ground truth: fault injected or cleared, true clock offset in ns. Event codes are defined by the harness.";
 CM_ SG_ 2032 EventArg "Meaning depends on EventCode: SensorStuckStart/End 0; BusOffStart/End the index of the node; FrameLossStart the drop probability in parts per million; LatencySpikeStart the extra task cost in microseconds; ClockFaultStart the drift in ppb; ClockInitialOffset the offset in ns; TrueClockOffset, TrueClockOffsetAtEstimate and SyncEstimate are ECU clock minus true time in ns.";
 CM_ "UDS diagnostics use 0x7E0 (request) and 0x7E8 (response) carrying ISO-TP segments. They are byte streams, not signal messages, so they are deliberately not in this file.";

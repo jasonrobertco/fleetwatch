@@ -8,6 +8,7 @@
 //   ecu_1k      1 kHz  phase 300us  PID + VALVE_CMD            (ECU oscillator time)
 //   ecu_100hz   100 Hz phase 2.3ms  monitors + ECU_TELEMETRY   (ECU oscillator time)
 //   tester      poll_period, phase 1ms
+//   ptp_master  sync period, phase 5ms  (true-time master on the harness node)
 // Modeled job costs (deterministic mode only; assumed, not measured) are in simulation.cpp.
 // Every node shares the one simulated core, so a latency spike injected into an ECU
 // task also delays the tasks released after it. That is a simplification.
@@ -40,6 +41,7 @@
 #include "sil/scenario.hpp"
 #include "sil/scheduler.hpp"
 #include "sil/tester.hpp"
+#include "sil/time_sync.hpp"
 
 namespace sil {
 
@@ -59,6 +61,8 @@ struct RunReport {
   std::uint64_t frames_dropped_by_fault = 0;
   std::uint64_t trace_hash = 0;
   TesterCounters tester;
+  PtpCounters ptp_master;
+  PtpCounters ptp_slave;
   std::uint64_t ecu_diag_requests = 0;
 };
 
@@ -77,6 +81,8 @@ class Simulation {
   Tester& tester() { return *tester_; }
   InProcessBus& bus() { return bus_; }
   const EcuClock& ecu_clock() const { return ecu_clock_; }
+  const PtpMaster& ptp_master() const { return *ptp_master_; }
+  const PtpSlave& ptp_slave() const { return *ptp_slave_; }
 
  private:
   Nanos sim_now(Nanos clock_time) const { return clock_time - t0_; }
@@ -100,6 +106,8 @@ class Simulation {
   std::unique_ptr<Ecu> ecu_;
   std::unique_ptr<Tester> tester_;
   NodeId harness_node_ = 0;
+  std::unique_ptr<PtpMaster> ptp_master_;
+  std::unique_ptr<PtpSlave> ptp_slave_;
   std::vector<std::string> task_names_;
   std::vector<Nanos> task_periods_;
 

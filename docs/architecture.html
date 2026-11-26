@@ -340,6 +340,42 @@ ol.path .lv { font-family: var(--mono); font-size: 11.5px; color: var(--muted); 
 .lvl-sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; border: 1px solid #8b95a3; vertical-align: -1px; }
 .node .lv { font-size: 10.5px; font-weight: 700; fill: var(--accent-ink); }
 
+
+/* ---------- level navigation (top bar, course-style) ---------- */
+.levelnav { border-top: 1px solid var(--line-soft); }
+.levelnav .row { display: flex; align-items: stretch; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
+.levelnav .lv-tab { display: flex; align-items: center; gap: 8px; padding: 9px 12px 8px; color: var(--muted); text-decoration: none; font-size: 14px;
+  border-bottom: 2px solid transparent; white-space: nowrap; }
+.levelnav .lv-tab:hover { color: var(--fg); background: var(--tint1); }
+.levelnav .lv-tab.cur { color: var(--accent-ink); border-bottom-color: var(--accent); font-weight: 600; }
+.levelnav .num { font-family: var(--mono); font-size: 11px; width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center;
+  justify-content: center; border: 1px solid var(--line); background: var(--panel); color: var(--muted); flex: none; }
+.levelnav .lv-tab.cur .num { border-color: var(--accent); color: var(--accent-ink); }
+.levelnav .lv-tab.done .num { background: var(--accent); border-color: var(--accent); color: #fff; }
+.levelnav .spacer { flex: 1; }
+.levelnav .pn { display: flex; align-items: center; gap: 6px; padding-left: 12px; white-space: nowrap; }
+.levelnav .pn .count { font-size: 12px; color: var(--muted); margin-right: 4px; }
+.levelnav .pn a { font-size: 13px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--fg); text-decoration: none; background: var(--panel); }
+.levelnav .pn a:hover { background: var(--tint1); }
+.levelnav .pn a.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.levelnav .pn a.primary:hover { background: var(--accent-ink); }
+.levelnav .pn a[aria-disabled="true"] { opacity: .4; pointer-events: none; }
+.levelnav .subrow { display: flex; gap: 2px; padding: 0 0 8px; overflow-x: auto; }
+.levelnav .subrow[hidden] { display: none; }
+.levelnav .sub { font-size: 13px; padding: 4px 12px; border-radius: 6px; color: var(--muted); text-decoration: none; white-space: nowrap; display: inline-flex; gap: 6px; align-items: center; }
+.levelnav .sub:hover { background: var(--tint1); color: var(--fg); }
+.levelnav .sub.cur { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.levelnav .tick { font-size: 11px; color: var(--accent); }
+@media (max-width: 899px) {
+  .levelnav .row { flex-wrap: wrap; overflow: visible; gap: 0 2px; padding-top: 4px; }
+  .levelnav .lv-tab { padding: 6px 8px; font-size: 13px; }
+  .levelnav .spacer { display: none; }
+  .levelnav .pn { width: 100%; justify-content: space-between; padding: 6px 0 8px; }
+  .levelnav .pn .count { display: none; }
+  .levelnav .subrow { flex-wrap: wrap; }
+  header.top { position: static; }  /* too tall to pin on a phone */
+}
+
 @media (min-width: 900px) { .only-narrow { display: none !important; } }
 @media (max-width: 899px) {
   .two-col2 { display: none; }
@@ -359,6 +395,12 @@ ol.path .lv { font-family: var(--mono); font-size: 11.5px; color: var(--muted); 
     <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
     <label class="ovsel" id="ovsel">Fault overlay <select id="overlay" aria-label="Fault overlay"></select></label>
   </div>
+  <nav class="levelnav" aria-label="Levels">
+    <div class="wrap">
+      <div class="row" id="lv-row"></div>
+      <div class="subrow" id="lv-subrow" hidden></div>
+    </div>
+  </nav>
 </header>
 
 <main class="wrap">
@@ -6059,8 +6101,45 @@ function renderMinimap() {
   const cur = stackOf(R.view), P = LV[R.view].parent;
   let from = "";
   if (P) { const it = P.box && findItem(P.level, P.box); from = `<span class="from">from: <b>${esc(it ? itemName(it) : LV[P.level].crumb)}</b></span>`; }
-  const html = `<span>You are at</span>` + STACK.filter(l => LV[l]).map(l => `<a href="${hashFor(l)}" class="${l === cur ? "cur" : ""}" title="${esc(STACK_NAME[l])}"${l === cur ? ' aria-current="true"' : ""}>${l.toUpperCase()}</a>`).join("") + from;
+  const html = from;
   document.querySelectorAll(".mm").forEach(m => m.innerHTML = html);
+}
+
+
+/* ---------------------------------------------------------------- level nav */
+
+const NAV_NAME = { l0: "Context", l1: "Fleet pipeline", l2: "Vehicle", l3: "Valve ECU", l4: "Wire", l5: "Code" };
+const SUB_NAME = { l1: "Diagram", "l1-walk": "Follow one packet", l4: "CAN frame", "l4-uds": "UDS / ISO-TP", "l4-secoc": "SecOC", "l4-fault": "Fault confinement" };
+const VISITED_KEY = "fleetwatch-arch-visited";
+function loadVisited() { try { return new Set(JSON.parse(localStorage.getItem(VISITED_KEY) || "[]")); } catch { return new Set(); } }
+function saveVisited(v) { try { localStorage.setItem(VISITED_KEY, JSON.stringify([...v])); } catch { /* storage blocked: progress just isn't kept */ } }
+const visited = loadVisited();
+
+function renderLevelNav() {
+  visited.add(R.view); saveVisited(visited);
+  const order = SM.level_order.filter(v => LV[v]);
+  const cur = stackOf(R.view), i = order.indexOf(R.view);
+  const subsOf = l => order.filter(v => stackOf(v) === l);
+  const levelDone = l => subsOf(l).every(v => visited.has(v));
+  const prev = order[i - 1], next = order[i + 1];
+  const label = v => (SUB_NAME[v] && subsOf(stackOf(v)).length > 1 ? `${NAV_NAME[stackOf(v)]}: ${SUB_NAME[v]}` : NAV_NAME[stackOf(v)]);
+  $("#lv-row").innerHTML = STACK.filter(l => LV[l]).map(l => {
+    const n = l.slice(1);
+    return `<a class="lv-tab${l === cur ? " cur" : ""}${levelDone(l) ? " done" : ""}" href="${hashFor(l)}"${l === cur ? ' aria-current="page"' : ""}
+      title="Level ${n}${levelDone(l) ? " (visited)" : ""}"><span class="num">${levelDone(l) ? "✓" : n}</span><span>${esc(NAV_NAME[l])}</span></a>`;
+  }).join("") + `<span class="spacer"></span><span class="pn"><span class="count">${i + 1} of ${order.length} · ${order.filter(v => visited.has(v)).length} visited</span>
+      <a href="${prev ? hashFor(prev) : "#"}" aria-disabled="${!prev}" title="${prev ? esc(label(prev)) : ""}">← Previous</a>
+      <a class="primary" href="${next ? hashFor(next) : "#"}" aria-disabled="${!next}" title="${next ? esc(label(next)) : ""}">Next${next ? ": " + esc(label(next)) : ""} →</a></span>`;
+  const subs = subsOf(cur);
+  const sr = $("#lv-subrow");
+  sr.hidden = subs.length < 2;
+  requestAnimationFrame(() => {  // keep the current tab in view where the row scrolls sideways
+    for (const [row, sel] of [[$("#lv-row"), ".cur"], [sr, ".cur"]]) {
+      const c = row.querySelector(sel);
+      if (c && row.scrollWidth > row.clientWidth) row.scrollLeft = c.offsetLeft - 16;
+    }
+  });
+  sr.innerHTML = subs.length < 2 ? "" : subs.map(v => `<a class="sub${v === R.view ? " cur" : ""}" href="${hashFor(v)}"${v === R.view ? ' aria-current="page"' : ""}>${esc(SUB_NAME[v] || LV[v].crumb)}${visited.has(v) && v !== R.view ? '<span class="tick" aria-label="visited">✓</span>' : ""}</a>`).join("");
 }
 
 /* ---------------------------------------------------------------- overlay */
@@ -6158,7 +6237,7 @@ function legendHtml() {
 
 function headHtml(levelId) {
   const L = LV[levelId];
-  const sub = levelId.startsWith("l4") ? `<div class="seg subnav" role="group" aria-label="Level 4 views">${[["l4", "CAN frame"], ["l4-uds", "UDS / ISO-TP"], ["l4-secoc", "SecOC"], ["l4-fault", "Fault confinement"]].map(([id, n]) => `<button type="button" data-go="${id}" aria-pressed="${id === levelId}">${n}</button>`).join("")}</div>` : "";
+  const sub = "";  // sub-views live in the top level nav
   const walkBtn = levelId === "l1" ? `<p><button class="btn primary" data-go="l1-walk">Follow one packet</button></p>` : "";
   const plain = !["diagram", "seq", "chart"].includes(L.type);
   const out = plain ? `<div class="hdr-tools"><span class="mm"></span>${L.parent ? `<button class="btn" data-zout="1">Zoom out</button>` : ""}</div>` : "";
@@ -6412,6 +6491,7 @@ function render() {
   renderCrumbs();
   renderOverlayUi();
   renderMinimap();
+  renderLevelNav();
   for (const [id, name] of [["d", "diagram"], ["code", "code"], ["walk", "walk"], ["can", "can"]]) { /* heads */ }
   const headFor = { diagram: "#head-d", seq: "#head-d", chart: "#head-d", strip: "#head-can", walk: "#head-walk", code: "#head-code" }[type];
   $(headFor).innerHTML = headHtml(R.view);

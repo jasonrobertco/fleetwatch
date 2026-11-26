@@ -2490,7 +2490,6 @@
   "l4": [
    "crc",
    "isotp",
-   "secoc"
-  ]
+   "secoc", "dbc"]
  }
 }

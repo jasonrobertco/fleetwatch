@@ -5,7 +5,11 @@
   "l1",
   "l1-walk",
   "l2",
-  "l3"
+  "l3",
+  "l4",
+  "l4-uds",
+  "l4-secoc",
+  "l4-fault"
  ],
  "levels": {
   "l0": {
@@ -1003,7 +1007,8 @@
        "lang": "py",
        "ref": "crc.crc8_sae_j1850"
       }
-     ]
+     ],
+     "child": "l4"
     },
     {
      "id": "tester",
@@ -1031,7 +1036,8 @@
        "lang": "py",
        "ref": "diagnostics.parse_read_dtc_by_status_mask"
       }
-     ]
+     ],
+     "child": "l4-uds"
     },
     {
      "id": "telematics",
@@ -1163,7 +1169,8 @@
        "lang": "py",
        "ref": "secoc.SecOcReceiver.verify"
       }
-     ]
+     ],
+     "child": "l4-secoc"
     },
     {
      "id": "e_tester_bus",
@@ -1196,7 +1203,8 @@
        "lang": "py",
        "ref": "isotp.build_flow_control"
       }
-     ]
+     ],
+     "child": "l4-uds"
     },
     {
      "id": "e_bus_tel",
@@ -1382,7 +1390,8 @@
        "lang": "py",
        "ref": "uds.SecurityAccessServer.send_key"
       }
-     ]
+     ],
+     "child": "l4-uds"
     },
     {
      "id": "can",
@@ -1402,7 +1411,8 @@
        "lang": "py",
        "ref": "can_bus.FaultConfinement"
       }
-     ]
+     ],
+     "child": "l4-fault"
     },
     {
      "id": "bus3",
@@ -1419,7 +1429,8 @@
        "lang": "py",
        "ref": "can_bus.BusMonitor"
       }
-     ]
+     ],
+     "child": "l4"
     }
    ],
    "edges": [
@@ -1591,6 +1602,557 @@
     "diag",
     "can",
     "bus3"
+   ]
+  },
+  "l4": {
+   "id": "l4",
+   "type": "strip",
+   "crumb": "CAN frame",
+   "title": "Level 4: the CAN frame",
+   "intro": "One data frame as it goes on the wire, bit by bit. Click a field to see what it does and which function reads it.",
+   "parent": {
+    "level": "l3",
+    "box": "can"
+   },
+   "narrow_order": []
+  },
+  "l4-uds": {
+   "id": "l4-uds",
+   "type": "seq",
+   "crumb": "UDS 0x19 over ISO-TP",
+   "title": "Level 4: read fault codes (UDS 0x19 02 FF over ISO-TP)",
+   "intro": "The tester asks for every fault code matching a status mask. The reply is longer than one 8-byte CAN frame, so ISO-TP sends a first frame with the total length, the tester answers with flow control, and consecutive frames follow with sequence numbers. The bytes below were produced by the real isotp.segment.",
+   "parent": {
+    "level": "l3",
+    "box": "diag"
+   },
+   "canvas": {
+    "w": 48,
+    "h": 36
+   },
+   "lifelines": [
+    {
+     "id": "tester",
+     "name": "Diagnostic tester",
+     "x": 8,
+     "w": 10,
+     "kind": "concept"
+    },
+    {
+     "id": "ecu",
+     "name": "Valve ECU",
+     "x": 40,
+     "w": 10,
+     "kind": "planned"
+    }
+   ],
+   "messages": [
+    {
+     "id": "u_req",
+     "from": "tester",
+     "to": "ecu",
+     "label": "SF  {isotp.request_frames.0}",
+     "fn": [
+      "isotp.segment",
+      "isotp.IsoTpReassembler.feed"
+     ],
+     "y": 7,
+     "kind": "real",
+     "what": "Single frame: PCI 03 = 3 data bytes, then 19 (ReadDTCInformation), 02 (by status mask), FF (mask), zero padded.",
+     "can_go_wrong": "The ECU never answers or answers late; the tester has no timeout code for that in Python.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.segment"
+      },
+      {
+       "lang": "py",
+       "ref": "isotp.IsoTpReassembler.feed"
+      }
+     ]
+    },
+    {
+     "id": "u_ff",
+     "from": "ecu",
+     "to": "tester",
+     "label": "FF  {isotp.response_frames.0}  total length {isotp.response_len}",
+     "fn": [
+      "isotp.segment"
+     ],
+     "y": 10.5,
+     "kind": "real",
+     "what": "First frame: 10 0F means first frame, total length 15 bytes; then the first six bytes of the response (59 02 FF and the start of the first record).",
+     "can_go_wrong": "A receiver that expects fewer bytes: IsoTpReassembler rejects lengths below 8 as bad_frame.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.segment"
+      }
+     ]
+    },
+    {
+     "id": "u_fc",
+     "from": "tester",
+     "to": "ecu",
+     "label": "FC  {isotp.flow_control}",
+     "fn": [
+      "isotp.build_flow_control"
+     ],
+     "y": 14,
+     "kind": "real",
+     "what": "Flow control: 30 = clear to send, block size 00 = send everything, STmin 00 = no gap needed.",
+     "can_go_wrong": "Status 1 (wait) or 2 (overflow); there is no sender state machine in Python yet to obey it.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.build_flow_control"
+      }
+     ]
+    },
+    {
+     "id": "u_cf1",
+     "from": "ecu",
+     "to": "tester",
+     "label": "CF1  {isotp.response_frames.1}",
+     "fn": [
+      "isotp.segment"
+     ],
+     "y": 17.5,
+     "kind": "real",
+     "what": "Consecutive frame 1: 21 = type 2, sequence number 1, then seven data bytes.",
+     "can_go_wrong": "A lost or reordered frame: the next sequence number is wrong and the message is dropped as wrong_sequence.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.segment"
+      }
+     ]
+    },
+    {
+     "id": "u_cf2",
+     "from": "ecu",
+     "to": "tester",
+     "label": "CF2  {isotp.response_frames.2}",
+     "fn": [
+      "isotp.segment"
+     ],
+     "y": 21,
+     "kind": "real",
+     "what": "Consecutive frame 2: 22 = sequence number 2, the last two bytes, zero padded.",
+     "can_go_wrong": "Too long between frames: IsoTpReassembler drops the message as a timeout.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.segment"
+      }
+     ]
+    },
+    {
+     "id": "u_asm",
+     "from": "tester",
+     "to": "tester",
+     "label": "reassembled: {isotp.response_len} bytes",
+     "fn": [
+      "isotp.IsoTpReassembler.feed"
+     ],
+     "y": 24.5,
+     "kind": "real",
+     "what": "The reassembler hands back the full 15-byte payload once the last frame arrives, and cuts the padding off.",
+     "can_go_wrong": "Protocol errors are recorded in errors, not raised, so one bad frame does not kill the stream.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.IsoTpReassembler.feed"
+      }
+     ]
+    },
+    {
+     "id": "u_uds",
+     "from": "tester",
+     "to": "tester",
+     "label": "positive, service {isotp.uds.service}",
+     "fn": [
+      "uds.parse_uds_response"
+     ],
+     "y": 28,
+     "kind": "real",
+     "what": "Reads the first byte: 0x59 is 0x19 + 0x40, so this is a positive response to service 0x19.",
+     "can_go_wrong": "A negative response (7F 19 NRC). parse_uds_response returns it with the NRC name.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "uds.parse_uds_response"
+      }
+     ]
+    },
+    {
+     "id": "u_dtc",
+     "from": "tester",
+     "to": "tester",
+     "label": "{isotp.dtcs.*.code}",
+     "fn": [
+      "diagnostics.parse_read_dtc_by_status_mask",
+      "diagnostics.decode_dtc_status"
+     ],
+     "y": 31.5,
+     "kind": "real",
+     "what": "Splits the records and decodes each status byte into eight flags: for example 0x09 is testFailed plus confirmedDTC.",
+     "can_go_wrong": "A truncated record raises ValueError instead of guessing a wrong fault code. The codes stay on the tester: nothing sends them to the fleet.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "diagnostics.parse_read_dtc_by_status_mask"
+      },
+      {
+       "lang": "py",
+       "ref": "diagnostics.decode_dtc_status"
+      }
+     ]
+    }
+   ],
+   "narrow_order": [
+    "u_req",
+    "u_ff",
+    "u_fc",
+    "u_cf1",
+    "u_cf2",
+    "u_asm",
+    "u_uds",
+    "u_dtc"
+   ]
+  },
+  "l4-secoc": {
+   "id": "l4-secoc",
+   "type": "seq",
+   "crumb": "SecOC",
+   "title": "Level 4: authenticated messages (SecOC)",
+   "intro": "The sender appends a truncated freshness counter and a truncated MAC to the data. The receiver rebuilds the full counter and checks the MAC. Every result below was returned by the real code in secoc.py.",
+   "parent": {
+    "level": "l2",
+    "box": "e_secoc"
+   },
+   "canvas": {
+    "w": 48,
+    "h": 46
+   },
+   "lifelines": [
+    {
+     "id": "sender",
+     "name": "Sensor ECU (sender)",
+     "x": 7,
+     "w": 11,
+     "kind": "concept"
+    },
+    {
+     "id": "receiver",
+     "name": "Gateway (receiver)",
+     "x": 24,
+     "w": 11,
+     "kind": "concept"
+    },
+    {
+     "id": "attacker",
+     "name": "Attacker",
+     "x": 41,
+     "w": 9,
+     "kind": "concept"
+    }
+   ],
+   "messages": [
+    {
+     "id": "s_protect",
+     "from": "sender",
+     "to": "sender",
+     "label": "protect: {secoc.frame1.data} | {secoc.frame1.fv} | {secoc.frame1.mac}",
+     "fn": [
+      "secoc.SecOcSender.protect"
+     ],
+     "y": 7,
+     "kind": "real",
+     "what": "Builds data | truncated freshness (1 byte) | truncated MAC (3 bytes). The MAC covers the data id, the data and the full 64-bit freshness counter.",
+     "can_go_wrong": "A repeated counter value would let the MAC be reused; protect increments before every frame.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcSender.protect"
+      }
+     ]
+    },
+    {
+     "id": "s_pdu1",
+     "from": "sender",
+     "to": "receiver",
+     "label": "PDU {secoc.frame1.hex}",
+     "fn": [],
+     "y": 10.5,
+     "kind": "real",
+     "what": "The secured PDU on the bus: 2 data bytes, 1 freshness byte, 3 MAC bytes.",
+     "can_go_wrong": "Corruption in transit changes the MAC check.",
+     "impl": []
+    },
+    {
+     "id": "s_ok",
+     "from": "receiver",
+     "to": "receiver",
+     "label": "verify \u2192 {secoc.verify1}",
+     "fn": [
+      "secoc.SecOcReceiver.verify"
+     ],
+     "y": 14,
+     "kind": "real",
+     "what": "Rebuilds the full counter from its own high bits plus the received low byte, checks the MAC, and only then moves its counter forward.",
+     "can_go_wrong": "MAC_FAIL for a forged or corrupted frame.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcReceiver.verify"
+      }
+     ]
+    },
+    {
+     "id": "s_replay",
+     "from": "attacker",
+     "to": "receiver",
+     "label": "replay of PDU 1 (captured earlier)",
+     "fn": [],
+     "y": 17.5,
+     "kind": "concept",
+     "what": "An attacker records a valid frame and sends it again later. The attacker needs no key for that.",
+     "can_go_wrong": "Detected by the receiver, see the next message.",
+     "impl": []
+    },
+    {
+     "id": "s_replay_v",
+     "from": "receiver",
+     "to": "receiver",
+     "label": "verify \u2192 {secoc.replay}",
+     "fn": [
+      "secoc.SecOcReceiver.verify"
+     ],
+     "y": 21,
+     "kind": "real",
+     "what": "The code returns REPLAY: the frame's MAC is valid for freshness 1, but the receiver already accepted freshness 2, so it is authentic and old. (If the replay waits more than 256 frames, the 8-bit counter has wrapped and the code returns {secoc.ancient_replay} instead; it is still rejected.)",
+     "can_go_wrong": "The rejection is local: nothing reports it to the fleet.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcReceiver.verify"
+      }
+     ]
+    },
+    {
+     "id": "s_lost",
+     "from": "sender",
+     "to": "receiver",
+     "label": "PDU after 40 lost frames",
+     "fn": [],
+     "y": 24.5,
+     "kind": "real",
+     "what": "The link drops 40 frames, so the next frame is 41 counts ahead of what the receiver last accepted.",
+     "can_go_wrong": "The receiver cannot trust its guess of the high bits.",
+     "impl": []
+    },
+    {
+     "id": "s_lost_v",
+     "from": "receiver",
+     "to": "receiver",
+     "label": "verify \u2192 {secoc.after_outage}",
+     "fn": [
+      "secoc.SecOcReceiver.verify"
+     ],
+     "y": 28,
+     "kind": "real",
+     "what": "41 ahead is beyond the acceptance window of 16, so verify refuses with OUT_OF_WINDOW rather than guess.",
+     "can_go_wrong": "Without a resync the receiver rejects every frame from here on.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcReceiver.verify"
+      }
+     ]
+    },
+    {
+     "id": "s_resync",
+     "from": "sender",
+     "to": "receiver",
+     "label": "resync: freshness {secoc.resync_counter} + tag",
+     "fn": [
+      "secoc.SecOcSender.resync_message"
+     ],
+     "y": 31.5,
+     "kind": "real",
+     "what": "The sender sends its full counter and an authentication tag over it.",
+     "can_go_wrong": "A forged resync: the tag check fails. An old resync: refused, the counter only moves forward.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcSender.resync_message"
+      }
+     ]
+    },
+    {
+     "id": "s_resync_v",
+     "from": "receiver",
+     "to": "receiver",
+     "label": "resync \u2192 {secoc.resync_ok}",
+     "fn": [
+      "secoc.SecOcReceiver.resync"
+     ],
+     "y": 35,
+     "kind": "real",
+     "what": "The receiver checks the tag and jumps to the sender's counter.",
+     "can_go_wrong": "See above.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcReceiver.resync"
+      }
+     ]
+    },
+    {
+     "id": "s_next",
+     "from": "sender",
+     "to": "receiver",
+     "label": "next PDU",
+     "fn": [],
+     "y": 38.5,
+     "kind": "real",
+     "what": "The next frame the sender protects.",
+     "can_go_wrong": "",
+     "impl": []
+    },
+    {
+     "id": "s_next_v",
+     "from": "receiver",
+     "to": "receiver",
+     "label": "verify \u2192 {secoc.next}",
+     "fn": [
+      "secoc.SecOcReceiver.verify"
+     ],
+     "y": 42,
+     "kind": "real",
+     "what": "Back in sync: the frame verifies.",
+     "can_go_wrong": "",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcReceiver.verify"
+      }
+     ]
+    }
+   ],
+   "narrow_order": [
+    "s_protect",
+    "s_pdu1",
+    "s_ok",
+    "s_replay",
+    "s_replay_v",
+    "s_lost",
+    "s_lost_v",
+    "s_resync",
+    "s_resync_v",
+    "s_next",
+    "s_next_v"
+   ]
+  },
+  "l4-fault": {
+   "id": "l4-fault",
+   "type": "chart",
+   "crumb": "Fault confinement",
+   "title": "Level 4: a CAN node falling silent (fault confinement)",
+   "intro": "A CAN node counts its own errors: +8 for every failed transmit, -1 for every good one. At 128 it becomes error passive and at more than 255 it goes bus-off and stops talking. The line below is the real can_bus.FaultConfinement driven with fixed events.",
+   "parent": {
+    "level": "l3",
+    "box": "can"
+   },
+   "canvas": {
+    "w": 48,
+    "h": 25
+   },
+   "elements": [
+    {
+     "id": "f_active",
+     "name": "Error active",
+     "what": "The node takes part normally and can flag errors loudly.",
+     "can_go_wrong": "Nothing yet; the counter is still low.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement"
+      }
+     ]
+    },
+    {
+     "id": "f_passive",
+     "name": "Error passive (TEC at 128)",
+     "what": "The node still sends but only flags errors quietly, so it disturbs the bus less.",
+     "can_go_wrong": "Detected by FaultConfinement.state; BusMonitor sees no change in message periods yet.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement.tx_error"
+      },
+      {
+       "lang": "py",
+       "ref": "can_bus.PASSIVE_LIMIT"
+      }
+     ]
+    },
+    {
+     "id": "f_busoff",
+     "name": "Bus-off (TEC above 255)",
+     "what": "The node disconnects itself so it cannot jam the bus. Its messages stop.",
+     "can_go_wrong": "Its IDs time out in BusMonitor.check after timeout_factor times their period. The fleet never hears about it.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement.tx_error"
+      },
+      {
+       "lang": "py",
+       "ref": "can_bus.BUS_OFF_LIMIT"
+      },
+      {
+       "lang": "py",
+       "ref": "can_bus.BusMonitor.check"
+      }
+     ]
+    },
+    {
+     "id": "f_ignored",
+     "name": "Events ignored in bus-off",
+     "what": "While bus-off the counters ignore events, and recover() refuses until 128 sequences of 11 recessive bits have been seen.",
+     "can_go_wrong": "A node that never sees them stays off the bus.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement.recover"
+      }
+     ]
+    },
+    {
+     "id": "f_recover",
+     "name": "Recovery",
+     "what": "After 128 recessive sequences recover() clears both counters and the node is error active again.",
+     "can_go_wrong": "recover returns False until then: bus-off is sticky.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement.recover"
+      },
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement.observe_recessive_sequences"
+      }
+     ]
+    }
+   ],
+   "narrow_order": [
+    "f_active",
+    "f_passive",
+    "f_busoff",
+    "f_ignored",
+    "f_recover"
    ]
   }
  },

@@ -1,0 +1,2496 @@
+{
+ "grid": 20,
+ "level_order": [
+  "l0",
+  "l1",
+  "l1-walk",
+  "l2",
+  "l3",
+  "l4",
+  "l4-uds",
+  "l4-secoc",
+  "l4-fault",
+  "l5"
+ ],
+ "levels": {
+  "l0": {
+   "id": "l0",
+   "type": "diagram",
+   "crumb": "Fleet",
+   "title": "Level 0: the whole system",
+   "intro": "A fleet of assets sends telemetry over a lossy radio link to ground ingest, which decodes it and loads it into storage. Only the left half is simulated and only the middle is the real fleetwatch pipeline. The CLI report is the only output that exists; engineers and dashboards are concept only.",
+   "parent": null,
+   "canvas": {
+    "w": 48,
+    "h": 24
+   },
+   "boxes": [
+    {
+     "id": "fleet",
+     "name": "Fleet of assets",
+     "x": 2,
+     "y": 4,
+     "w": 10,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "telemetry source",
+      "simulated"
+     ],
+     "sim": true,
+     "what": "The units that produce telemetry: temperature and current once a second each. Here they are made up by the simulator.",
+     "can_go_wrong": "A unit goes quiet or runs hot. Detected once its packets reach the ground: reliability.find_silences and limits.detect_violations.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "sim.simulate_fleet"
+      }
+     ],
+     "child": "l2"
+    },
+    {
+     "id": "uplink",
+     "name": "Radio / uplink",
+     "x": 17,
+     "y": 4,
+     "w": 10,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "lossy link",
+      "simulated"
+     ],
+     "sim": true,
+     "what": "The lossy link between the assets and the ground. The simulator injects loss, duplicates and late delivery to imitate it.",
+     "can_go_wrong": "Packets are lost, repeated or arrive late. Detected on the ground: ordering.find_sequence_gaps, ordering.dedupe and ordering.reorder.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "sim.simulate_fleet"
+      }
+     ]
+    },
+    {
+     "id": "ground",
+     "name": "Ground ingest",
+     "x": 32,
+     "y": 4,
+     "w": 10,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "fleetwatch pipeline",
+      "real code"
+     ],
+     "what": "The fleetwatch pipeline: it decodes the byte stream, cleans it, finds problems and summarizes them. This is the real code.",
+     "can_go_wrong": "Corrupt or truncated input. decode raises on a truncated packet instead of returning garbage; a partial tail is kept for the next read.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "pipeline.run_pipeline"
+      }
+     ],
+     "child": "l1"
+    },
+    {
+     "id": "storage",
+     "name": "Storage",
+     "x": 17,
+     "y": 14,
+     "w": 10,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "SQLite",
+      "store.py"
+     ],
+     "what": "A SQLite database holding every cleaned reading, loaded once per run.",
+     "can_go_wrong": "Loading the same run twice would double-count. store.ingest_run is idempotent per run id and raises RunConflictError if the data differs.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "store.ingest_run"
+      },
+      {
+       "lang": "py",
+       "ref": "store.connect"
+      }
+     ]
+    },
+    {
+     "id": "cli",
+     "name": "CLI report",
+     "x": 32,
+     "y": 14,
+     "w": 10,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "text output",
+      "only real output"
+     ],
+     "what": "A text report: packets, drops, events by code, worst units, fleet MTBF. It is the only output fleetwatch has.",
+     "can_go_wrong": "Nothing pushes it to anyone: a person has to run it. fleetwatch does not detect that nobody read it.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "pipeline.format_report"
+      },
+      {
+       "lang": "py",
+       "ref": "__main__.main"
+      }
+     ]
+    },
+    {
+     "id": "people",
+     "name": "Engineers",
+     "x": 2,
+     "y": 14,
+     "w": 10,
+     "h": 5,
+     "kind": "concept",
+     "sub": [
+      "and dashboards",
+      "concept only"
+     ],
+     "what": "The people who would act on the findings, through dashboards and alerts. None of that exists yet.",
+     "can_go_wrong": "Not implemented, so there is nothing to go wrong or to detect.",
+     "impl": []
+    }
+   ],
+   "edges": [
+    {
+     "id": "e_fleet_uplink",
+     "from": "fleet",
+     "to": "uplink",
+     "label": "telemetry",
+     "route": [
+      [
+       12,
+       6.5
+      ],
+      [
+       17,
+       6.5
+      ]
+     ],
+     "kind": "real",
+     "what": "CCSDS space packets with temperature and current.",
+     "can_go_wrong": "See the fleet and uplink boxes.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "sim.simulate_fleet"
+      }
+     ]
+    },
+    {
+     "id": "e_uplink_ground",
+     "from": "uplink",
+     "to": "ground",
+     "label": "byte stream",
+     "route": [
+      [
+       27,
+       6.5
+      ],
+      [
+       32,
+       6.5
+      ]
+     ],
+     "kind": "real",
+     "what": "One byte stream: loss, duplicates and reordering already applied.",
+     "can_go_wrong": "See the uplink box.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "sim.simulate_fleet"
+      }
+     ]
+    },
+    {
+     "id": "e_ground_storage",
+     "from": "ground",
+     "to": "storage",
+     "label": "readings",
+     "route": [
+      [
+       34,
+       9
+      ],
+      [
+       34,
+       12
+      ],
+      [
+       22,
+       12
+      ],
+      [
+       22,
+       14
+      ]
+     ],
+     "kind": "real",
+     "what": "Cleaned readings, loaded by store.ingest_run.",
+     "can_go_wrong": "Double-loading; see the storage box.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "store.ingest_run"
+      }
+     ]
+    },
+    {
+     "id": "e_ground_cli",
+     "from": "ground",
+     "to": "cli",
+     "label": "summary",
+     "route": [
+      [
+       38,
+       9
+      ],
+      [
+       38,
+       14
+      ]
+     ],
+     "kind": "real",
+     "what": "Event summaries and reliability numbers formatted as text.",
+     "can_go_wrong": "A wrong number here is a bug in summarize_events or format_report; the unit tests are the only check.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "pipeline.format_report"
+      }
+     ]
+    },
+    {
+     "id": "e_cli_people",
+     "from": "cli",
+     "to": "people",
+     "label": "text report",
+     "route": [
+      [
+       36,
+       19
+      ],
+      [
+       36,
+       22
+      ],
+      [
+       7,
+       22
+      ],
+      [
+       7,
+       19
+      ]
+     ],
+     "kind": "concept",
+     "what": "A person reading the report. Nothing automates this.",
+     "can_go_wrong": "Not detected: nobody is told when a report shows a problem.",
+     "impl": []
+    },
+    {
+     "id": "e_storage_people",
+     "from": "storage",
+     "to": "people",
+     "label": "queries",
+     "route": [
+      [
+       17,
+       16.5
+      ],
+      [
+       12,
+       16.5
+      ]
+     ],
+     "kind": "concept",
+     "what": "Dashboards or ad-hoc queries over the database. Concept only: no query layer or dashboard exists.",
+     "can_go_wrong": "Not implemented.",
+     "impl": []
+    }
+   ],
+   "narrow_order": [
+    "fleet",
+    "uplink",
+    "ground",
+    "storage",
+    "cli",
+    "people"
+   ]
+  },
+  "l1": {
+   "id": "l1",
+   "type": "diagram",
+   "crumb": "Fleet pipeline",
+   "title": "Level 1: the fleet pipeline",
+   "intro": "What run_pipeline does to the byte stream, one stage at a time, with the type each arrow carries. The three detectors (seq gaps, limits, silences) actually read the same ordered readings in parallel; they are drawn in a row to keep the picture readable. The counts come from one real, seeded run.",
+   "parent": {
+    "level": "l0",
+    "box": "ground"
+   },
+   "canvas": {
+    "w": 52,
+    "h": 31
+   },
+   "notes": [
+    {
+     "x": 2,
+     "y": 2,
+     "text": "Measured: simulate_fleet(units={fleet_run.args.units}, duration_s={fleet_run.args.duration_s}, seed={fleet_run.args.seed}) then run_pipeline"
+    }
+   ],
+   "boxes": [
+    {
+     "id": "src",
+     "name": "Byte stream",
+     "x": 2,
+     "y": 4,
+     "w": 8,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "from the uplink"
+     ],
+     "stat": [
+      "{fleet_run.stream_bytes} bytes"
+     ],
+     "sim": true,
+     "what": "The raw bytes that came off the link, as simulate_fleet produced them.",
+     "can_go_wrong": "Packets split across reads: a read can end in the middle of a packet.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "sim.simulate_fleet"
+      }
+     ]
+    },
+    {
+     "id": "decode",
+     "name": "Decode",
+     "x": 14,
+     "y": 4,
+     "w": 8,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "bytes\u2192CcsdsPacket",
+      "\u2192 Reading"
+     ],
+     "stat": [
+      "{fleet_run.packets} packets"
+     ],
+     "what": "Cuts the stream into CCSDS packets, then turns each payload into a Reading with its temperature and current.",
+     "can_go_wrong": "A truncated packet raises instead of returning garbage; a partial tail is returned so the next read can finish it. Idle-fill packets (APID 2047) are skipped.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "decode.split_packets"
+      },
+      {
+       "lang": "py",
+       "ref": "decode.decode_ccsds_packet"
+      },
+      {
+       "lang": "py",
+       "ref": "pipeline.to_reading"
+      }
+     ]
+    },
+    {
+     "id": "dedupe",
+     "name": "Dedupe",
+     "x": 26,
+     "y": 4,
+     "w": 8,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "drops repeats"
+     ],
+     "stat": [
+      "{fleet_run.duplicates} dropped"
+     ],
+     "what": "Drops a reading seen twice (same unit and sequence number), which happens when the link repeats a packet.",
+     "can_go_wrong": "Duplicate delivery. Detected and counted by ordering.dedupe.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "ordering.dedupe"
+      }
+     ]
+    },
+    {
+     "id": "reorder",
+     "name": "Reorder",
+     "x": 38,
+     "y": 4,
+     "w": 8,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "restores order"
+     ],
+     "stat": [
+      "{fleet_run.late_dropped} too late"
+     ],
+     "what": "Puts readings back in time order inside a bounded window and drops any that arrive later than the window allows.",
+     "can_go_wrong": "A reading arrives after the window closed. Counted as too late by ordering.reorder.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "ordering.reorder"
+      }
+     ]
+    },
+    {
+     "id": "gaps",
+     "name": "Seq gaps",
+     "x": 2,
+     "y": 14,
+     "w": 8,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "finds missing seq"
+     ],
+     "stat": [
+      "{fleet_run.lost} packets lost"
+     ],
+     "what": "Looks at each unit's sequence numbers and finds the ones that never arrived.",
+     "can_go_wrong": "Packets lost on the link. Detected by ordering.find_sequence_gaps and reported as packet_loss events.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "ordering.find_sequence_gaps"
+      }
+     ]
+    },
+    {
+     "id": "limits",
+     "name": "Limits / silences",
+     "x": 14,
+     "y": 14,
+     "w": 8,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "thresholds, silence"
+     ],
+     "stat": [
+      "violations {fleet_run.violations}",
+      "silences {fleet_run.silences}"
+     ],
+     "what": "Compares each reading with its yellow and red thresholds, and finds units that stopped reporting for longer than the timeout.",
+     "can_go_wrong": "A unit runs out of limits (limits.detect_violations) or goes silent (reliability.find_silences). A value that is stuck but still in range is not detected.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "limits.detect_violations"
+      },
+      {
+       "lang": "py",
+       "ref": "reliability.find_silences"
+      },
+      {
+       "lang": "py",
+       "ref": "reliability.reliability_stats"
+      }
+     ]
+    },
+    {
+     "id": "events",
+     "name": "Events",
+     "x": 26,
+     "y": 14,
+     "w": 8,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "one common shape"
+     ],
+     "stat": [
+      "@codes"
+     ],
+     "what": "Gives every finding the same shape: unit, time, code, severity.",
+     "can_go_wrong": "Nothing is detected here; it only reshapes findings from the stages before it.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "pipeline.run_pipeline"
+      }
+     ]
+    },
+    {
+     "id": "summarize",
+     "name": "Summarize",
+     "x": 38,
+     "y": 14,
+     "w": 8,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "group and count"
+     ],
+     "stat": [
+      "{fleet_run.events_total} events in"
+     ],
+     "what": "Groups events by code or by unit and counts them: how many, how many units, how bad.",
+     "can_go_wrong": "A rare severe event hides in a large count. Summaries keep the worst severity and the first and last time to show it.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "aggregate.summarize_events"
+      }
+     ]
+    },
+    {
+     "id": "report",
+     "name": "Report",
+     "x": 14,
+     "y": 24,
+     "w": 8,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "format_report"
+     ],
+     "what": "The text the CLI prints: counts, events by code, worst units, fleet MTBF.",
+     "can_go_wrong": "Wrong or missing numbers would be a formatting bug; only unit tests guard it.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "pipeline.format_report"
+      }
+     ]
+    },
+    {
+     "id": "sqlite",
+     "name": "SQLite",
+     "x": 26,
+     "y": 24,
+     "w": 8,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "file or :memory:"
+     ],
+     "what": "The database file (or in-memory database) that holds the rows.",
+     "can_go_wrong": "The same run loaded twice; see store.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "store.connect"
+      }
+     ]
+    },
+    {
+     "id": "store",
+     "name": "Store",
+     "x": 38,
+     "y": 24,
+     "w": 8,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "idempotent load"
+     ],
+     "stat": [
+      "{fleet_run.inserted} rows inserted"
+     ],
+     "what": "Loads the cleaned readings, one row per unit, channel and timestamp, once per run. Safe to retry.",
+     "can_go_wrong": "A crash half-way through, or a repeat upload. ingest_run resumes or skips; the same run id with different data raises RunConflictError.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "store.ingest_run"
+      },
+      {
+       "lang": "py",
+       "ref": "store.fingerprint"
+      }
+     ]
+    }
+   ],
+   "edges": [
+    {
+     "id": "e_src_decode",
+     "from": "src",
+     "to": "decode",
+     "label": "bytes",
+     "route": [
+      [
+       10,
+       6.5
+      ],
+      [
+       14,
+       6.5
+      ]
+     ],
+     "kind": "real",
+     "what": "The unparsed byte stream.",
+     "can_go_wrong": "See decode.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "decode.split_packets"
+      }
+     ]
+    },
+    {
+     "id": "e_decode_dedupe",
+     "from": "decode",
+     "to": "dedupe",
+     "label": "Reading",
+     "route": [
+      [
+       22,
+       6.5
+      ],
+      [
+       26,
+       6.5
+      ]
+     ],
+     "kind": "real",
+     "what": "One Reading per packet: unit, sequence number, timestamp, temperature, current.",
+     "can_go_wrong": "See decode.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "pipeline.to_reading"
+      }
+     ]
+    },
+    {
+     "id": "e_dedupe_reorder",
+     "from": "dedupe",
+     "to": "reorder",
+     "label": "Reading",
+     "route": [
+      [
+       34,
+       6.5
+      ],
+      [
+       38,
+       6.5
+      ]
+     ],
+     "kind": "real",
+     "what": "Readings with repeats removed.",
+     "can_go_wrong": "See dedupe.",
+     "impl": []
+    },
+    {
+     "id": "e_reorder_gaps",
+     "from": "reorder",
+     "to": "gaps",
+     "label": "Reading",
+     "route": [
+      [
+       42,
+       9
+      ],
+      [
+       42,
+       12
+      ],
+      [
+       6,
+       12
+      ],
+      [
+       6,
+       14
+      ]
+     ],
+     "kind": "real",
+     "what": "Time-ordered readings. The three detectors each read this stream.",
+     "can_go_wrong": "See reorder.",
+     "impl": []
+    },
+    {
+     "id": "e_reorder_store",
+     "from": "reorder",
+     "to": "store",
+     "label": "Reading",
+     "route": [
+      [
+       46,
+       6.5
+      ],
+      [
+       48,
+       6.5
+      ],
+      [
+       48,
+       26.5
+      ],
+      [
+       46,
+       26.5
+      ]
+     ],
+     "kind": "real",
+     "what": "The same ordered readings go to the database.",
+     "can_go_wrong": "See store.",
+     "impl": [],
+     "label_side": "right"
+    },
+    {
+     "id": "e_gaps_limits",
+     "from": "gaps",
+     "to": "limits",
+     "label": "Reading",
+     "route": [
+      [
+       10,
+       16.5
+      ],
+      [
+       14,
+       16.5
+      ]
+     ],
+     "kind": "real",
+     "what": "Drawn in series; in the code both read the same ordered readings.",
+     "can_go_wrong": "See the stage boxes.",
+     "impl": []
+    },
+    {
+     "id": "e_limits_events",
+     "from": "limits",
+     "to": "events",
+     "label": "Violation",
+     "route": [
+      [
+       22,
+       16.5
+      ],
+      [
+       26,
+       16.5
+      ]
+     ],
+     "kind": "real",
+     "what": "Violations (threshold crossings). Silences and sequence gaps also become events here.",
+     "can_go_wrong": "See the stage boxes.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "limits.detect_violations"
+      }
+     ]
+    },
+    {
+     "id": "e_events_summarize",
+     "from": "events",
+     "to": "summarize",
+     "label": "Event",
+     "route": [
+      [
+       34,
+       16.5
+      ],
+      [
+       38,
+       16.5
+      ]
+     ],
+     "kind": "real",
+     "what": "Events: unit, time, code, severity.",
+     "can_go_wrong": "See summarize.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "aggregate.summarize_events"
+      }
+     ]
+    },
+    {
+     "id": "e_summarize_report",
+     "from": "summarize",
+     "to": "report",
+     "label": "EventSummary",
+     "route": [
+      [
+       42,
+       19
+      ],
+      [
+       42,
+       22
+      ],
+      [
+       18,
+       22
+      ],
+      [
+       18,
+       24
+      ]
+     ],
+     "kind": "real",
+     "what": "Counts per event code and per unit.",
+     "can_go_wrong": "See summarize.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "aggregate.summarize_events"
+      }
+     ]
+    },
+    {
+     "id": "e_store_sqlite",
+     "from": "store",
+     "to": "sqlite",
+     "label": "DB row",
+     "route": [
+      [
+       38,
+       26.5
+      ],
+      [
+       34,
+       26.5
+      ]
+     ],
+     "kind": "real",
+     "what": "One row per source, channel and timestamp.",
+     "can_go_wrong": "See store.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "store.ingest_run"
+      }
+     ]
+    }
+   ],
+   "narrow_order": [
+    "src",
+    "decode",
+    "dedupe",
+    "reorder",
+    "gaps",
+    "limits",
+    "events",
+    "summarize",
+    "report",
+    "store",
+    "sqlite"
+   ]
+  },
+  "l1-walk": {
+   "id": "l1-walk",
+   "type": "walk",
+   "crumb": "Follow one packet",
+   "title": "Follow one packet",
+   "intro": "",
+   "parent": {
+    "level": "l1",
+    "box": null
+   },
+   "narrow_order": []
+  },
+  "l2": {
+   "id": "l2",
+   "type": "diagram",
+   "crumb": "Vehicle 101",
+   "title": "Level 2: one vehicle",
+   "intro": "One vehicle: ECUs on a powertrain CAN bus, a diagnostic tester, and the telematics unit that is meant to send data to the ground. The in-vehicle modules (CRC, SecOC, ISO-TP, UDS, fault confinement, bus monitor, firmware checks) are real and unit-tested, but they are not connected end to end, and nothing connects them to the fleet pipeline: the telematics unit is the missing bridge.",
+   "parent": {
+    "level": "l0",
+    "box": "fleet"
+   },
+   "canvas": {
+    "w": 48,
+    "h": 26
+   },
+   "boxes": [
+    {
+     "id": "valve",
+     "name": "Valve controller ECU",
+     "x": 1,
+     "y": 3,
+     "w": 10,
+     "h": 5,
+     "kind": "planned",
+     "sub": [
+      "controls the valve"
+     ],
+     "what": "The computer that drives one valve with a control loop and keeps its own fault records.",
+     "can_go_wrong": "Its faults are only seen by a tester over UDS or as missing bus messages; fleetwatch checks firmware updates (firmware.verify_update) and SecurityAccess (uds.SecurityAccessServer) in isolation.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "firmware.verify_update"
+      },
+      {
+       "lang": "py",
+       "ref": "uds.SecurityAccessServer"
+      }
+     ],
+     "child": "l3"
+    },
+    {
+     "id": "sensor",
+     "name": "Sensor ECU",
+     "x": 14,
+     "y": 3,
+     "w": 9,
+     "h": 5,
+     "kind": "concept",
+     "sub": [
+      "SecOC sender"
+     ],
+     "what": "Measures the valve and sends the value to the other ECUs. It is the SecOC sender in the example.",
+     "can_go_wrong": "A forged or replayed message from or about this ECU. SecOC receivers detect it: secoc.SecOcReceiver.verify.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcSender"
+      }
+     ]
+    },
+    {
+     "id": "gateway",
+     "name": "Gateway",
+     "x": 27,
+     "y": 3,
+     "w": 8,
+     "h": 5,
+     "kind": "concept",
+     "sub": [
+      "SecOC receiver"
+     ],
+     "what": "Joins bus segments. In the example it is the SecOC receiver: it only accepts authenticated, fresh messages.",
+     "can_go_wrong": "A message that fails the check is dropped. This is detected by secoc.SecOcReceiver.verify but not reported anywhere.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcReceiver.verify"
+      }
+     ]
+    },
+    {
+     "id": "bus",
+     "name": "Powertrain CAN bus",
+     "x": 1,
+     "y": 12,
+     "w": 33,
+     "h": 3,
+     "kind": "concept",
+     "sub": [
+      "BusMonitor \u00b7 FaultConfinement \u00b7 CRC"
+     ],
+     "what": "The shared two-wire bus all the ECUs talk on. Every node sees every frame; each frame carries an ID and a CRC.",
+     "can_go_wrong": "A node keeps failing to send and shuts itself off (can_bus.FaultConfinement), or a cyclic message goes quiet (can_bus.BusMonitor.check). Both are detected on the vehicle and neither reaches the fleet pipeline.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.BusMonitor"
+      },
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement"
+      },
+      {
+       "lang": "py",
+       "ref": "crc.crc8_sae_j1850"
+      }
+     ],
+     "child": "l4"
+    },
+    {
+     "id": "tester",
+     "name": "Diagnostic tester",
+     "x": 1,
+     "y": 19,
+     "w": 10,
+     "h": 5,
+     "kind": "concept",
+     "sub": [
+      "reads fault codes"
+     ],
+     "what": "A laptop or service tool plugged into the vehicle to read fault codes. It asks the ECU questions using UDS over ISO-TP.",
+     "can_go_wrong": "Garbled or interrupted transfers. isotp.IsoTpReassembler records the error and drops that message instead of raising.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.IsoTpReassembler"
+      },
+      {
+       "lang": "py",
+       "ref": "uds.parse_uds_response"
+      },
+      {
+       "lang": "py",
+       "ref": "diagnostics.parse_read_dtc_by_status_mask"
+      }
+     ],
+     "child": "l4-uds"
+    },
+    {
+     "id": "telematics",
+     "name": "Telematics unit",
+     "x": 39,
+     "y": 3,
+     "w": 8,
+     "h": 12,
+     "kind": "concept",
+     "sub": [
+      "THE BRIDGE",
+      "CAN \u2192 CCSDS",
+      "concept only"
+     ],
+     "what": "THE BRIDGE. It would read CAN on the vehicle and pack the data into the CCSDS packets the ground pipeline decodes. Concept only: the simulator makes CCSDS directly and nothing converts CAN to CCSDS.",
+     "can_go_wrong": "Because it does not exist, no bus fault, SecOC rejection or fault code can reach the fleet. That is the main gap between the two halves.",
+     "impl": []
+    },
+    {
+     "id": "uplink2",
+     "name": "Uplink",
+     "x": 39,
+     "y": 19,
+     "w": 8,
+     "h": 5,
+     "kind": "concept",
+     "sub": [
+      "radio to ground"
+     ],
+     "what": "The radio link to the ground. See level 0 for how it is simulated.",
+     "can_go_wrong": "Loss and repeats; detected on the ground, see level 1.",
+     "impl": []
+    }
+   ],
+   "edges": [
+    {
+     "id": "e_valve_bus",
+     "from": "valve",
+     "to": "bus",
+     "label": "frames + CRC",
+     "route": [
+      [
+       6,
+       8
+      ],
+      [
+       6,
+       12
+      ]
+     ],
+     "kind": "real",
+     "what": "CAN frames; each carries a CRC that catches accidental corruption.",
+     "can_go_wrong": "A corrupted frame: crc.verify_crc8 detects it (the controller does this in hardware on a real bus).",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "crc.crc8_sae_j1850"
+      },
+      {
+       "lang": "py",
+       "ref": "crc.verify_crc8"
+      }
+     ]
+    },
+    {
+     "id": "e_sensor_bus",
+     "from": "sensor",
+     "to": "bus",
+     "label": "",
+     "route": [
+      [
+       19,
+       8
+      ],
+      [
+       19,
+       12
+      ]
+     ],
+     "kind": "real",
+     "what": "The sensor's frames on the bus.",
+     "can_go_wrong": "See the bus box.",
+     "impl": []
+    },
+    {
+     "id": "e_gateway_bus",
+     "from": "gateway",
+     "to": "bus",
+     "label": "",
+     "route": [
+      [
+       31,
+       8
+      ],
+      [
+       31,
+       12
+      ]
+     ],
+     "kind": "real",
+     "what": "The gateway's frames on the bus.",
+     "can_go_wrong": "See the bus box.",
+     "impl": []
+    },
+    {
+     "id": "e_secoc",
+     "from": "sensor",
+     "to": "gateway",
+     "label": "SecOC",
+     "route": [
+      [
+       23,
+       5.5
+      ],
+      [
+       27,
+       5.5
+      ]
+     ],
+     "kind": "real",
+     "what": "The authenticated message from sender to receiver: data, truncated freshness counter, truncated MAC.",
+     "can_go_wrong": "A replay, a forgery, or a receiver that lost the counter. verify returns REPLAY, MAC_FAIL or OUT_OF_WINDOW; resync recovers the counter.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcSender.protect"
+      },
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcReceiver.verify"
+      }
+     ],
+     "child": "l4-secoc"
+    },
+    {
+     "id": "e_tester_bus",
+     "from": "tester",
+     "to": "bus",
+     "label": "UDS / ISO-TP",
+     "route": [
+      [
+       6,
+       19
+      ],
+      [
+       6,
+       15
+      ]
+     ],
+     "kind": "real",
+     "what": "The tester's request and the ECU's reply, split into 8-byte CAN frames by ISO-TP.",
+     "can_go_wrong": "A missing or out-of-order frame. IsoTpReassembler records wrong_sequence, timeout and similar errors.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.segment"
+      },
+      {
+       "lang": "py",
+       "ref": "isotp.IsoTpReassembler.feed"
+      },
+      {
+       "lang": "py",
+       "ref": "isotp.build_flow_control"
+      }
+     ],
+     "child": "l4-uds"
+    },
+    {
+     "id": "e_bus_tel",
+     "from": "bus",
+     "to": "telematics",
+     "label": "reads CAN",
+     "route": [
+      [
+       34,
+       13.5
+      ],
+      [
+       39,
+       13.5
+      ]
+     ],
+     "kind": "concept",
+     "what": "The bridge: the telematics unit reading CAN. Concept only.",
+     "can_go_wrong": "Not implemented, so nothing on the bus can be reported to the fleet.",
+     "impl": []
+    },
+    {
+     "id": "e_tel_up",
+     "from": "telematics",
+     "to": "uplink2",
+     "label": "CCSDS packets",
+     "route": [
+      [
+       43,
+       15
+      ],
+      [
+       43,
+       19
+      ]
+     ],
+     "kind": "concept",
+     "what": "The bridge's output, packets in the format the ground pipeline decodes. Concept only: sim.simulate_fleet makes these directly.",
+     "can_go_wrong": "Not implemented.",
+     "impl": [],
+     "label_side": "left"
+    }
+   ],
+   "narrow_order": [
+    "valve",
+    "sensor",
+    "gateway",
+    "bus",
+    "tester",
+    "telematics",
+    "uplink2"
+   ]
+  },
+  "l3": {
+   "id": "l3",
+   "type": "diagram",
+   "crumb": "Valve ECU",
+   "title": "Level 3: the valve controller ECU",
+   "intro": "Inside the valve controller. The ECU software is being built as a C++ SIL harness on the sil branch (in progress): control task, fault monitors, DTC manager, diagnostic server, NVM. What exists in Python today is only the tester-side and algorithm models: decode_dtc_status, SecurityAccessServer, FaultConfinement and verify_update.",
+   "parent": {
+    "level": "l2",
+    "box": "valve"
+   },
+   "canvas": {
+    "w": 48,
+    "h": 31
+   },
+   "boxes": [
+    {
+     "id": "control",
+     "name": "Control task",
+     "x": 2,
+     "y": 3,
+     "w": 10,
+     "h": 5,
+     "kind": "planned",
+     "sub": [
+      "1 kHz PID",
+      "valve position"
+     ],
+     "what": "The loop that moves the valve to its setpoint: a PID controller running at 1 kHz.",
+     "can_go_wrong": "The valve cannot reach the setpoint. The fault monitors watch for that.",
+     "impl": []
+    },
+    {
+     "id": "monitors",
+     "name": "Fault monitors",
+     "x": 17,
+     "y": 3,
+     "w": 10,
+     "h": 5,
+     "kind": "planned",
+     "sub": [
+      "out of range",
+      "stuck",
+      "setpoint not reached"
+     ],
+     "what": "Checks that run next to the control loop and decide a test has failed.",
+     "can_go_wrong": "A sensor stuck at a plausible value passes the out-of-range check; the stuck check exists to catch it. The fleet pipeline cannot see this at all.",
+     "impl": []
+    },
+    {
+     "id": "dtc",
+     "name": "DTC manager",
+     "x": 33,
+     "y": 3,
+     "w": 10,
+     "h": 5,
+     "kind": "planned",
+     "sub": [
+      "status bits 0,1,2,3,6",
+      "decode_dtc_status"
+     ],
+     "what": "Keeps each fault code's status byte. Bits used here: 0 testFailed, 1 testFailedThisOperationCycle, 2 pendingDTC, 3 confirmedDTC, 6 testNotCompletedThisOperationCycle.",
+     "can_go_wrong": "A fault becomes confirmed only after it repeats. diagnostics.decode_dtc_status splits the byte into flags on the tester side; confirmed codes never reach the fleet pipeline.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "diagnostics.decode_dtc_status"
+      },
+      {
+       "lang": "py",
+       "ref": "diagnostics.format_dtc"
+      }
+     ]
+    },
+    {
+     "id": "nvm",
+     "name": "NVM",
+     "x": 2,
+     "y": 13,
+     "w": 10,
+     "h": 5,
+     "kind": "planned",
+     "sub": [
+      "DTC memory",
+      "rollback floor"
+     ],
+     "what": "Non-volatile memory: fault-code memory and the anti-rollback floor survive power-off.",
+     "can_go_wrong": "A signed but older firmware image. firmware.verify_update returns ROLLBACK when the version is below the floor.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "firmware.verify_update"
+      }
+     ]
+    },
+    {
+     "id": "hsm",
+     "name": "Key storage",
+     "x": 17,
+     "y": 13,
+     "w": 10,
+     "h": 5,
+     "kind": "concept",
+     "sub": [
+      "HSM",
+      "secrets and keys"
+     ],
+     "what": "Protected storage (an HSM) for the SecurityAccess secret and the SecOC and firmware keys.",
+     "can_go_wrong": "Key extraction. Not modelled: the Python code takes keys as plain arguments.",
+     "impl": []
+    },
+    {
+     "id": "diag",
+     "name": "Diagnostic server",
+     "x": 33,
+     "y": 13,
+     "w": 10,
+     "h": 5,
+     "kind": "planned",
+     "sub": [
+      "UDS 0x19, 0x27"
+     ],
+     "what": "The ECU side of UDS: answers 0x19 (read fault codes) and 0x27 (unlock with seed and key).",
+     "can_go_wrong": "Wrong keys. uds.SecurityAccessServer counts failed attempts and locks out; 0x19 serving is not implemented in Python.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "uds.SecurityAccessServer"
+      },
+      {
+       "lang": "py",
+       "ref": "uds.SecurityAccessServer.send_key"
+      }
+     ],
+     "child": "l4-uds"
+    },
+    {
+     "id": "can",
+     "name": "CAN controller",
+     "x": 33,
+     "y": 21,
+     "w": 10,
+     "h": 5,
+     "kind": "planned",
+     "sub": [
+      "TEC / REC counters"
+     ],
+     "what": "Sends and receives frames and counts errors (TEC, REC) so a failing node silences itself.",
+     "can_go_wrong": "A node that keeps failing goes error passive at 128 and bus-off above 255. can_bus.FaultConfinement models the counters; it is detected on the vehicle only.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement"
+      }
+     ],
+     "child": "l4-fault"
+    },
+    {
+     "id": "bus3",
+     "name": "Powertrain CAN bus",
+     "x": 2,
+     "y": 28,
+     "w": 41,
+     "h": 2,
+     "kind": "concept",
+     "what": "The bus this ECU is attached to; see level 2.",
+     "can_go_wrong": "See level 2.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.BusMonitor"
+      }
+     ],
+     "child": "l4"
+    }
+   ],
+   "edges": [
+    {
+     "id": "e_ctl_mon",
+     "from": "control",
+     "to": "monitors",
+     "label": "signals",
+     "route": [
+      [
+       12,
+       5.5
+      ],
+      [
+       17,
+       5.5
+      ]
+     ],
+     "kind": "concept",
+     "what": "Position, setpoint and sensor values.",
+     "can_go_wrong": "See the fault monitors.",
+     "impl": []
+    },
+    {
+     "id": "e_mon_dtc",
+     "from": "monitors",
+     "to": "dtc",
+     "label": "test results",
+     "route": [
+      [
+       27,
+       5.5
+      ],
+      [
+       33,
+       5.5
+      ]
+     ],
+     "kind": "concept",
+     "what": "Pass or fail for each monitor.",
+     "can_go_wrong": "See the DTC manager.",
+     "impl": []
+    },
+    {
+     "id": "e_dtc_nvm",
+     "from": "dtc",
+     "to": "nvm",
+     "label": "persist",
+     "route": [
+      [
+       36,
+       8
+      ],
+      [
+       36,
+       11
+      ],
+      [
+       7,
+       11
+      ],
+      [
+       7,
+       13
+      ]
+     ],
+     "kind": "concept",
+     "what": "Fault codes written to non-volatile memory.",
+     "can_go_wrong": "Not implemented.",
+     "impl": []
+    },
+    {
+     "id": "e_dtc_diag",
+     "from": "dtc",
+     "to": "diag",
+     "label": "DTC records",
+     "route": [
+      [
+       40,
+       8
+      ],
+      [
+       40,
+       13
+      ]
+     ],
+     "kind": "concept",
+     "what": "Records the diagnostic server reports to a tester.",
+     "can_go_wrong": "Not implemented in Python; diagnostics.parse_read_dtc_by_status_mask is the tester-side parser.",
+     "impl": []
+    },
+    {
+     "id": "e_hsm_diag",
+     "from": "hsm",
+     "to": "diag",
+     "label": "secret",
+     "route": [
+      [
+       27,
+       15.5
+      ],
+      [
+       33,
+       15.5
+      ]
+     ],
+     "kind": "concept",
+     "what": "The SecurityAccess secret.",
+     "can_go_wrong": "Not modelled.",
+     "impl": []
+    },
+    {
+     "id": "e_diag_can",
+     "from": "diag",
+     "to": "can",
+     "label": "ISO-TP frames",
+     "route": [
+      [
+       38,
+       18
+      ],
+      [
+       38,
+       21
+      ]
+     ],
+     "kind": "real",
+     "what": "Responses split into 8-byte frames by ISO-TP.",
+     "can_go_wrong": "See level 4.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.segment"
+      }
+     ]
+    },
+    {
+     "id": "e_can_bus",
+     "from": "can",
+     "to": "bus3",
+     "label": "CAN frames",
+     "route": [
+      [
+       38,
+       26
+      ],
+      [
+       38,
+       28
+      ]
+     ],
+     "kind": "real",
+     "what": "Frames on the wire.",
+     "can_go_wrong": "See level 4.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "crc.crc8_sae_j1850"
+      }
+     ]
+    }
+   ],
+   "narrow_order": [
+    "control",
+    "monitors",
+    "dtc",
+    "nvm",
+    "hsm",
+    "diag",
+    "can",
+    "bus3"
+   ]
+  },
+  "l4": {
+   "id": "l4",
+   "type": "strip",
+   "crumb": "CAN frame",
+   "title": "Level 4: the CAN frame",
+   "intro": "One data frame as it goes on the wire, bit by bit. Click a field to see what it does and which function reads it.",
+   "parent": {
+    "level": "l3",
+    "box": "can"
+   },
+   "narrow_order": []
+  },
+  "l4-uds": {
+   "id": "l4-uds",
+   "type": "seq",
+   "crumb": "UDS 0x19 over ISO-TP",
+   "title": "Level 4: read fault codes (UDS 0x19 02 FF over ISO-TP)",
+   "intro": "The tester asks for every fault code matching a status mask. The reply is longer than one 8-byte CAN frame, so ISO-TP sends a first frame with the total length, the tester answers with flow control, and consecutive frames follow with sequence numbers. The bytes below were produced by the real isotp.segment.",
+   "parent": {
+    "level": "l3",
+    "box": "diag"
+   },
+   "canvas": {
+    "w": 48,
+    "h": 36
+   },
+   "lifelines": [
+    {
+     "id": "tester",
+     "name": "Diagnostic tester",
+     "x": 8,
+     "w": 10,
+     "kind": "concept"
+    },
+    {
+     "id": "ecu",
+     "name": "Valve ECU",
+     "x": 40,
+     "w": 10,
+     "kind": "planned"
+    }
+   ],
+   "messages": [
+    {
+     "id": "u_req",
+     "from": "tester",
+     "to": "ecu",
+     "label": "SF  {isotp.request_frames.0}",
+     "fn": [
+      "isotp.segment",
+      "isotp.IsoTpReassembler.feed"
+     ],
+     "y": 7,
+     "kind": "real",
+     "what": "Single frame: PCI 03 = 3 data bytes, then 19 (ReadDTCInformation), 02 (by status mask), FF (mask), zero padded.",
+     "can_go_wrong": "The ECU never answers or answers late; the tester has no timeout code for that in Python.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.segment"
+      },
+      {
+       "lang": "py",
+       "ref": "isotp.IsoTpReassembler.feed"
+      }
+     ]
+    },
+    {
+     "id": "u_ff",
+     "from": "ecu",
+     "to": "tester",
+     "label": "FF  {isotp.response_frames.0}  total length {isotp.response_len}",
+     "fn": [
+      "isotp.segment"
+     ],
+     "y": 10.5,
+     "kind": "real",
+     "what": "First frame: 10 0F means first frame, total length 15 bytes; then the first six bytes of the response (59 02 FF and the start of the first record).",
+     "can_go_wrong": "A receiver that expects fewer bytes: IsoTpReassembler rejects lengths below 8 as bad_frame.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.segment"
+      }
+     ]
+    },
+    {
+     "id": "u_fc",
+     "from": "tester",
+     "to": "ecu",
+     "label": "FC  {isotp.flow_control}",
+     "fn": [
+      "isotp.build_flow_control"
+     ],
+     "y": 14,
+     "kind": "real",
+     "what": "Flow control: 30 = clear to send, block size 00 = send everything, STmin 00 = no gap needed.",
+     "can_go_wrong": "Status 1 (wait) or 2 (overflow); there is no sender state machine in Python yet to obey it.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.build_flow_control"
+      }
+     ]
+    },
+    {
+     "id": "u_cf1",
+     "from": "ecu",
+     "to": "tester",
+     "label": "CF1  {isotp.response_frames.1}",
+     "fn": [
+      "isotp.segment"
+     ],
+     "y": 17.5,
+     "kind": "real",
+     "what": "Consecutive frame 1: 21 = type 2, sequence number 1, then seven data bytes.",
+     "can_go_wrong": "A lost or reordered frame: the next sequence number is wrong and the message is dropped as wrong_sequence.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.segment"
+      }
+     ]
+    },
+    {
+     "id": "u_cf2",
+     "from": "ecu",
+     "to": "tester",
+     "label": "CF2  {isotp.response_frames.2}",
+     "fn": [
+      "isotp.segment"
+     ],
+     "y": 21,
+     "kind": "real",
+     "what": "Consecutive frame 2: 22 = sequence number 2, the last two bytes, zero padded.",
+     "can_go_wrong": "Too long between frames: IsoTpReassembler drops the message as a timeout.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.segment"
+      }
+     ]
+    },
+    {
+     "id": "u_asm",
+     "from": "tester",
+     "to": "tester",
+     "label": "reassembled: {isotp.response_len} bytes",
+     "fn": [
+      "isotp.IsoTpReassembler.feed"
+     ],
+     "y": 24.5,
+     "kind": "real",
+     "what": "The reassembler hands back the full 15-byte payload once the last frame arrives, and cuts the padding off.",
+     "can_go_wrong": "Protocol errors are recorded in errors, not raised, so one bad frame does not kill the stream.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.IsoTpReassembler.feed"
+      }
+     ]
+    },
+    {
+     "id": "u_uds",
+     "from": "tester",
+     "to": "tester",
+     "label": "positive, service {isotp.uds.service}",
+     "fn": [
+      "uds.parse_uds_response"
+     ],
+     "y": 28,
+     "kind": "real",
+     "what": "Reads the first byte: 0x59 is 0x19 + 0x40, so this is a positive response to service 0x19.",
+     "can_go_wrong": "A negative response (7F 19 NRC). parse_uds_response returns it with the NRC name.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "uds.parse_uds_response"
+      }
+     ]
+    },
+    {
+     "id": "u_dtc",
+     "from": "tester",
+     "to": "tester",
+     "label": "{isotp.dtcs.*.code}",
+     "fn": [
+      "diagnostics.parse_read_dtc_by_status_mask",
+      "diagnostics.decode_dtc_status"
+     ],
+     "y": 31.5,
+     "kind": "real",
+     "what": "Splits the records and decodes each status byte into eight flags: for example 0x09 is testFailed plus confirmedDTC.",
+     "can_go_wrong": "A truncated record raises ValueError instead of guessing a wrong fault code. The codes stay on the tester: nothing sends them to the fleet.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "diagnostics.parse_read_dtc_by_status_mask"
+      },
+      {
+       "lang": "py",
+       "ref": "diagnostics.decode_dtc_status"
+      }
+     ]
+    }
+   ],
+   "narrow_order": [
+    "u_req",
+    "u_ff",
+    "u_fc",
+    "u_cf1",
+    "u_cf2",
+    "u_asm",
+    "u_uds",
+    "u_dtc"
+   ]
+  },
+  "l4-secoc": {
+   "id": "l4-secoc",
+   "type": "seq",
+   "crumb": "SecOC",
+   "title": "Level 4: authenticated messages (SecOC)",
+   "intro": "The sender appends a truncated freshness counter and a truncated MAC to the data. The receiver rebuilds the full counter and checks the MAC. Every result below was returned by the real code in secoc.py.",
+   "parent": {
+    "level": "l2",
+    "box": "e_secoc"
+   },
+   "canvas": {
+    "w": 48,
+    "h": 46
+   },
+   "lifelines": [
+    {
+     "id": "sender",
+     "name": "Sensor ECU (sender)",
+     "x": 7,
+     "w": 11,
+     "kind": "concept"
+    },
+    {
+     "id": "receiver",
+     "name": "Gateway (receiver)",
+     "x": 24,
+     "w": 11,
+     "kind": "concept"
+    },
+    {
+     "id": "attacker",
+     "name": "Attacker",
+     "x": 41,
+     "w": 9,
+     "kind": "concept"
+    }
+   ],
+   "messages": [
+    {
+     "id": "s_protect",
+     "from": "sender",
+     "to": "sender",
+     "label": "protect: {secoc.frame1.data} | {secoc.frame1.fv} | {secoc.frame1.mac}",
+     "fn": [
+      "secoc.SecOcSender.protect"
+     ],
+     "y": 7,
+     "kind": "real",
+     "what": "Builds data | truncated freshness (1 byte) | truncated MAC (3 bytes). The MAC covers the data id, the data and the full 64-bit freshness counter.",
+     "can_go_wrong": "A repeated counter value would let the MAC be reused; protect increments before every frame.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcSender.protect"
+      }
+     ]
+    },
+    {
+     "id": "s_pdu1",
+     "from": "sender",
+     "to": "receiver",
+     "label": "PDU {secoc.frame1.hex}",
+     "fn": [],
+     "y": 10.5,
+     "kind": "real",
+     "what": "The secured PDU on the bus: 2 data bytes, 1 freshness byte, 3 MAC bytes.",
+     "can_go_wrong": "Corruption in transit changes the MAC check.",
+     "impl": []
+    },
+    {
+     "id": "s_ok",
+     "from": "receiver",
+     "to": "receiver",
+     "label": "verify \u2192 {secoc.verify1}",
+     "fn": [
+      "secoc.SecOcReceiver.verify"
+     ],
+     "y": 14,
+     "kind": "real",
+     "what": "Rebuilds the full counter from its own high bits plus the received low byte, checks the MAC, and only then moves its counter forward.",
+     "can_go_wrong": "MAC_FAIL for a forged or corrupted frame.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcReceiver.verify"
+      }
+     ]
+    },
+    {
+     "id": "s_replay",
+     "from": "attacker",
+     "to": "receiver",
+     "label": "replay of PDU 1 (captured earlier)",
+     "fn": [],
+     "y": 17.5,
+     "kind": "concept",
+     "what": "An attacker records a valid frame and sends it again later. The attacker needs no key for that.",
+     "can_go_wrong": "Detected by the receiver, see the next message.",
+     "impl": []
+    },
+    {
+     "id": "s_replay_v",
+     "from": "receiver",
+     "to": "receiver",
+     "label": "verify \u2192 {secoc.replay}",
+     "fn": [
+      "secoc.SecOcReceiver.verify"
+     ],
+     "y": 21,
+     "kind": "real",
+     "what": "The code returns REPLAY: the frame's MAC is valid for freshness 1, but the receiver already accepted freshness 2, so it is authentic and old. (If the replay waits more than 256 frames, the 8-bit counter has wrapped and the code returns {secoc.ancient_replay} instead; it is still rejected.)",
+     "can_go_wrong": "The rejection is local: nothing reports it to the fleet.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcReceiver.verify"
+      }
+     ]
+    },
+    {
+     "id": "s_lost",
+     "from": "sender",
+     "to": "receiver",
+     "label": "PDU after 40 lost frames",
+     "fn": [],
+     "y": 24.5,
+     "kind": "real",
+     "what": "The link drops 40 frames, so the next frame is 41 counts ahead of what the receiver last accepted.",
+     "can_go_wrong": "The receiver cannot trust its guess of the high bits.",
+     "impl": []
+    },
+    {
+     "id": "s_lost_v",
+     "from": "receiver",
+     "to": "receiver",
+     "label": "verify \u2192 {secoc.after_outage}",
+     "fn": [
+      "secoc.SecOcReceiver.verify"
+     ],
+     "y": 28,
+     "kind": "real",
+     "what": "41 ahead is beyond the acceptance window of 16, so verify refuses with OUT_OF_WINDOW rather than guess.",
+     "can_go_wrong": "Without a resync the receiver rejects every frame from here on.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcReceiver.verify"
+      }
+     ]
+    },
+    {
+     "id": "s_resync",
+     "from": "sender",
+     "to": "receiver",
+     "label": "resync: freshness {secoc.resync_counter} + tag",
+     "fn": [
+      "secoc.SecOcSender.resync_message"
+     ],
+     "y": 31.5,
+     "kind": "real",
+     "what": "The sender sends its full counter and an authentication tag over it.",
+     "can_go_wrong": "A forged resync: the tag check fails. An old resync: refused, the counter only moves forward.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcSender.resync_message"
+      }
+     ]
+    },
+    {
+     "id": "s_resync_v",
+     "from": "receiver",
+     "to": "receiver",
+     "label": "resync \u2192 {secoc.resync_ok}",
+     "fn": [
+      "secoc.SecOcReceiver.resync"
+     ],
+     "y": 35,
+     "kind": "real",
+     "what": "The receiver checks the tag and jumps to the sender's counter.",
+     "can_go_wrong": "See above.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcReceiver.resync"
+      }
+     ]
+    },
+    {
+     "id": "s_next",
+     "from": "sender",
+     "to": "receiver",
+     "label": "next PDU",
+     "fn": [],
+     "y": 38.5,
+     "kind": "real",
+     "what": "The next frame the sender protects.",
+     "can_go_wrong": "",
+     "impl": []
+    },
+    {
+     "id": "s_next_v",
+     "from": "receiver",
+     "to": "receiver",
+     "label": "verify \u2192 {secoc.next}",
+     "fn": [
+      "secoc.SecOcReceiver.verify"
+     ],
+     "y": 42,
+     "kind": "real",
+     "what": "Back in sync: the frame verifies.",
+     "can_go_wrong": "",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcReceiver.verify"
+      }
+     ]
+    }
+   ],
+   "narrow_order": [
+    "s_protect",
+    "s_pdu1",
+    "s_ok",
+    "s_replay",
+    "s_replay_v",
+    "s_lost",
+    "s_lost_v",
+    "s_resync",
+    "s_resync_v",
+    "s_next",
+    "s_next_v"
+   ]
+  },
+  "l4-fault": {
+   "id": "l4-fault",
+   "type": "chart",
+   "crumb": "Fault confinement",
+   "title": "Level 4: a CAN node falling silent (fault confinement)",
+   "intro": "A CAN node counts its own errors: +8 for every failed transmit, -1 for every good one. At 128 it becomes error passive and at more than 255 it goes bus-off and stops talking. The line below is the real can_bus.FaultConfinement driven with fixed events.",
+   "parent": {
+    "level": "l3",
+    "box": "can"
+   },
+   "canvas": {
+    "w": 48,
+    "h": 25
+   },
+   "elements": [
+    {
+     "id": "f_active",
+     "name": "Error active",
+     "what": "The node takes part normally and can flag errors loudly.",
+     "can_go_wrong": "Nothing yet; the counter is still low.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement"
+      }
+     ]
+    },
+    {
+     "id": "f_passive",
+     "name": "Error passive (TEC at 128)",
+     "what": "The node still sends but only flags errors quietly, so it disturbs the bus less.",
+     "can_go_wrong": "Detected by FaultConfinement.state; BusMonitor sees no change in message periods yet.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement.tx_error"
+      },
+      {
+       "lang": "py",
+       "ref": "can_bus.PASSIVE_LIMIT"
+      }
+     ]
+    },
+    {
+     "id": "f_busoff",
+     "name": "Bus-off (TEC above 255)",
+     "what": "The node disconnects itself so it cannot jam the bus. Its messages stop.",
+     "can_go_wrong": "Its IDs time out in BusMonitor.check after timeout_factor times their period. The fleet never hears about it.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement.tx_error"
+      },
+      {
+       "lang": "py",
+       "ref": "can_bus.BUS_OFF_LIMIT"
+      },
+      {
+       "lang": "py",
+       "ref": "can_bus.BusMonitor.check"
+      }
+     ]
+    },
+    {
+     "id": "f_ignored",
+     "name": "Events ignored in bus-off",
+     "what": "While bus-off the counters ignore events, and recover() refuses until 128 sequences of 11 recessive bits have been seen.",
+     "can_go_wrong": "A node that never sees them stays off the bus.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement.recover"
+      }
+     ]
+    },
+    {
+     "id": "f_recover",
+     "name": "Recovery",
+     "what": "After 128 recessive sequences recover() clears both counters and the node is error active again.",
+     "can_go_wrong": "recover returns False until then: bus-off is sticky.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement.recover"
+      },
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement.observe_recessive_sequences"
+      }
+     ]
+    }
+   ],
+   "narrow_order": [
+    "f_active",
+    "f_passive",
+    "f_busoff",
+    "f_ignored",
+    "f_recover"
+   ]
+  },
+  "l5": {
+   "id": "l5",
+   "type": "code",
+   "crumb": "Code map",
+   "title": "Level 5: the code",
+   "intro": "Every module in fleetwatch/, grouped and colored by the level it belongs to. Imports shows which file imports which; Data flow shows what each stage hands to the next.",
+   "parent": {
+    "level": "l0",
+    "box": null
+   },
+   "narrow_order": []
+  }
+ },
+ "faults": [
+  {
+   "id": "sensor_stuck",
+   "name": "Sensor stuck",
+   "summary": "A sensor freezes at a plausible value. The ECU can notice; the fleet cannot.",
+   "steps": [
+    {
+     "level": "l3",
+     "target": "monitors",
+     "text": "A fault monitor (the stuck check) sees the value stop changing. Planned in the SIL harness; not implemented yet."
+    },
+    {
+     "level": "l3",
+     "target": "dtc",
+     "text": "The monitor fails, and the DTC manager raises the code's status bits. Planned in the SIL harness."
+    },
+    {
+     "level": "l4-uds",
+     "target": "u_ff",
+     "text": "A tester reads it: UDS 0x19 02 FF, answered over ISO-TP.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.segment"
+      }
+     ]
+    },
+    {
+     "level": "l4-uds",
+     "target": "u_dtc",
+     "text": "diagnostics.decode_dtc_status turns the status byte into flags on the tester.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "diagnostics.decode_dtc_status"
+      }
+     ]
+    },
+    {
+     "level": "l1",
+     "target": "limits",
+     "text": "GAP: the fleet limits stage only compares values with thresholds, so a stuck value that is still in range is not seen.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "limits.detect_violations"
+      }
+     ],
+     "gap": true
+    }
+   ]
+  },
+  {
+   "id": "packet_loss",
+   "name": "Packet loss",
+   "summary": "The link drops packets. Detected on the ground from sequence numbers.",
+   "steps": [
+    {
+     "level": "l0",
+     "target": "uplink",
+     "text": "The radio link drops packets (the simulator's loss knob).",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "sim.simulate_fleet"
+      }
+     ]
+    },
+    {
+     "level": "l1",
+     "target": "gaps",
+     "text": "ordering.find_sequence_gaps sees the sequence number jump.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "ordering.find_sequence_gaps"
+      }
+     ]
+    },
+    {
+     "level": "l1",
+     "target": "events",
+     "text": "It becomes Event 'packet_loss', severity 1, in run_pipeline.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "pipeline.run_pipeline"
+      }
+     ]
+    },
+    {
+     "level": "l1",
+     "target": "summarize",
+     "text": "aggregate.summarize_events counts it per code and per unit; it shows in the report.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "aggregate.summarize_events"
+      }
+     ]
+    },
+    {
+     "level": "l2",
+     "target": "bus",
+     "text": "GAP: on the vehicle a dropped CAN frame shows up only as a BusMonitor timeout for periodic IDs, and nothing turns that into an Event.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.BusMonitor.check"
+      }
+     ],
+     "gap": true
+    }
+   ]
+  },
+  {
+   "id": "silent",
+   "name": "Unit goes silent",
+   "summary": "A unit stops reporting. Detected from the gap in timestamps.",
+   "steps": [
+    {
+     "level": "l0",
+     "target": "fleet",
+     "text": "A unit stops sending (the simulator's silent unit).",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "sim.simulate_fleet"
+      }
+     ]
+    },
+    {
+     "level": "l1",
+     "target": "limits",
+     "text": "reliability.find_silences finds the quiet interval after the fact; reliability.find_stale_sources does the same live but is not called by the pipeline.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "reliability.find_silences"
+      },
+      {
+       "lang": "py",
+       "ref": "reliability.find_stale_sources"
+      }
+     ]
+    },
+    {
+     "level": "l1",
+     "target": "events",
+     "text": "It becomes Event 'silent', severity 2.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "pipeline.run_pipeline"
+      }
+     ]
+    },
+    {
+     "level": "l1",
+     "target": "summarize",
+     "text": "It appears in the summary, and reliability_stats and fleet_mtbf turn it into availability, MTTR and MTBF.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "aggregate.summarize_events"
+      },
+      {
+       "lang": "py",
+       "ref": "reliability.reliability_stats"
+      },
+      {
+       "lang": "py",
+       "ref": "reliability.fleet_mtbf"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "bus_off",
+   "name": "Bus-off",
+   "summary": "A CAN node shuts itself off after too many send errors. Detected on the vehicle only.",
+   "steps": [
+    {
+     "level": "l2",
+     "target": "bus",
+     "text": "A node's transmissions keep failing on the powertrain bus."
+    },
+    {
+     "level": "l4-fault",
+     "target": "f_busoff",
+     "text": "can_bus.FaultConfinement: TEC passes 255 and the node goes bus-off.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement"
+      }
+     ]
+    },
+    {
+     "level": "l2",
+     "target": "bus",
+     "text": "The node's IDs stop arriving, so can_bus.BusMonitor.check reports them silent.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.BusMonitor.check"
+      }
+     ]
+    },
+    {
+     "level": "l2",
+     "target": "telematics",
+     "text": "GAP: nothing reaches the fleet pipeline. The telematics bridge is concept only.",
+     "gap": true
+    }
+   ]
+  },
+  {
+   "id": "replay",
+   "name": "Replay attack",
+   "summary": "An attacker re-sends a captured valid frame. SecOC rejects it on the vehicle.",
+   "steps": [
+    {
+     "level": "l2",
+     "target": "e_secoc",
+     "text": "An attacker re-sends a captured sender-to-gateway message."
+    },
+    {
+     "level": "l4-secoc",
+     "target": "s_replay_v",
+     "text": "secoc.SecOcReceiver.verify rejects it as REPLAY.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcReceiver.verify"
+      }
+     ]
+    },
+    {
+     "level": "l2",
+     "target": "telematics",
+     "text": "GAP: the rejection is not reported to the fleet. The telematics bridge is concept only.",
+     "gap": true
+    }
+   ]
+  },
+  {
+   "id": "dtc_confirmed",
+   "name": "DTC confirmed",
+   "summary": "A fault repeats until the ECU confirms it. A tester can read it; the fleet cannot.",
+   "steps": [
+    {
+     "level": "l3",
+     "target": "dtc",
+     "text": "The DTC manager sets bit 3, confirmedDTC. Planned in the SIL harness.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "diagnostics.decode_dtc_status"
+      }
+     ]
+    },
+    {
+     "level": "l4-uds",
+     "target": "u_ff",
+     "text": "A tester reads it: UDS 0x19 02 FF over ISO-TP.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.segment"
+      }
+     ]
+    },
+    {
+     "level": "l4-uds",
+     "target": "u_dtc",
+     "text": "diagnostics.decode_dtc_status shows confirmed = True for that code.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "diagnostics.decode_dtc_status"
+      }
+     ]
+    },
+    {
+     "level": "l1",
+     "target": "decode",
+     "text": "GAP: DTCs are not ingested by the fleet pipeline; decode only reads CCSDS packets.",
+     "gap": true
+    }
+   ]
+  }
+ ],
+ "module_levels": {
+  "l0": [
+   "__main__",
+   "sim"
+  ],
+  "l1": [
+   "aggregate",
+   "backpressure",
+   "decode",
+   "limits",
+   "models",
+   "ordering",
+   "pipeline",
+   "reliability",
+   "store"
+  ],
+  "l2": [
+   "can_bus"
+  ],
+  "l3": [
+   "diagnostics",
+   "firmware",
+   "uds"
+  ],
+  "l4": [
+   "crc",
+   "isotp",
+   "secoc"
+  ]
+ }
+}

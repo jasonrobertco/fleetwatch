@@ -1,0 +1,350 @@
+{
+ "grid": 20,
+ "level_order": [
+  "l0"
+ ],
+ "levels": {
+  "l0": {
+   "id": "l0",
+   "type": "diagram",
+   "crumb": "Fleet",
+   "title": "Level 0: the whole system",
+   "intro": "A fleet of assets sends telemetry over a lossy radio link to ground ingest, which decodes it and loads it into storage. Only the left half is simulated and only the middle is the real fleetwatch pipeline. The CLI report is the only output that exists; engineers and dashboards are concept only.",
+   "parent": null,
+   "canvas": {
+    "w": 48,
+    "h": 24
+   },
+   "boxes": [
+    {
+     "id": "fleet",
+     "name": "Fleet of assets",
+     "x": 2,
+     "y": 4,
+     "w": 10,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "telemetry source",
+      "simulated"
+     ],
+     "sim": true,
+     "what": "The units that produce telemetry: temperature and current once a second each. Here they are made up by the simulator.",
+     "can_go_wrong": "A unit goes quiet or runs hot. Detected once its packets reach the ground: reliability.find_silences and limits.detect_violations.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "sim.simulate_fleet"
+      }
+     ]
+    },
+    {
+     "id": "uplink",
+     "name": "Radio / uplink",
+     "x": 17,
+     "y": 4,
+     "w": 10,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "lossy link",
+      "simulated"
+     ],
+     "sim": true,
+     "what": "The lossy link between the assets and the ground. The simulator injects loss, duplicates and late delivery to imitate it.",
+     "can_go_wrong": "Packets are lost, repeated or arrive late. Detected on the ground: ordering.find_sequence_gaps, ordering.dedupe and ordering.reorder.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "sim.simulate_fleet"
+      }
+     ]
+    },
+    {
+     "id": "ground",
+     "name": "Ground ingest",
+     "x": 32,
+     "y": 4,
+     "w": 10,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "fleetwatch pipeline",
+      "real code"
+     ],
+     "what": "The fleetwatch pipeline: it decodes the byte stream, cleans it, finds problems and summarizes them. This is the real code.",
+     "can_go_wrong": "Corrupt or truncated input. decode raises on a truncated packet instead of returning garbage; a partial tail is kept for the next read.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "pipeline.run_pipeline"
+      }
+     ]
+    },
+    {
+     "id": "storage",
+     "name": "Storage",
+     "x": 17,
+     "y": 14,
+     "w": 10,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "SQLite",
+      "store.py"
+     ],
+     "what": "A SQLite database holding every cleaned reading, loaded once per run.",
+     "can_go_wrong": "Loading the same run twice would double-count. store.ingest_run is idempotent per run id and raises RunConflictError if the data differs.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "store.ingest_run"
+      },
+      {
+       "lang": "py",
+       "ref": "store.connect"
+      }
+     ]
+    },
+    {
+     "id": "cli",
+     "name": "CLI report",
+     "x": 32,
+     "y": 14,
+     "w": 10,
+     "h": 5,
+     "kind": "real",
+     "sub": [
+      "text output",
+      "only real output"
+     ],
+     "what": "A text report: packets, drops, events by code, worst units, fleet MTBF. It is the only output fleetwatch has.",
+     "can_go_wrong": "Nothing pushes it to anyone: a person has to run it. fleetwatch does not detect that nobody read it.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "pipeline.format_report"
+      },
+      {
+       "lang": "py",
+       "ref": "__main__.main"
+      }
+     ]
+    },
+    {
+     "id": "people",
+     "name": "Engineers",
+     "x": 2,
+     "y": 14,
+     "w": 10,
+     "h": 5,
+     "kind": "concept",
+     "sub": [
+      "and dashboards",
+      "concept only"
+     ],
+     "what": "The people who would act on the findings, through dashboards and alerts. None of that exists yet.",
+     "can_go_wrong": "Not implemented, so there is nothing to go wrong or to detect.",
+     "impl": []
+    }
+   ],
+   "edges": [
+    {
+     "id": "e_fleet_uplink",
+     "from": "fleet",
+     "to": "uplink",
+     "label": "telemetry",
+     "route": [
+      [
+       12,
+       6.5
+      ],
+      [
+       17,
+       6.5
+      ]
+     ],
+     "kind": "real",
+     "what": "CCSDS space packets with temperature and current.",
+     "can_go_wrong": "See the fleet and uplink boxes.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "sim.simulate_fleet"
+      }
+     ]
+    },
+    {
+     "id": "e_uplink_ground",
+     "from": "uplink",
+     "to": "ground",
+     "label": "byte stream",
+     "route": [
+      [
+       27,
+       6.5
+      ],
+      [
+       32,
+       6.5
+      ]
+     ],
+     "kind": "real",
+     "what": "One byte stream: loss, duplicates and reordering already applied.",
+     "can_go_wrong": "See the uplink box.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "sim.simulate_fleet"
+      }
+     ]
+    },
+    {
+     "id": "e_ground_storage",
+     "from": "ground",
+     "to": "storage",
+     "label": "readings",
+     "route": [
+      [
+       34,
+       9
+      ],
+      [
+       34,
+       12
+      ],
+      [
+       22,
+       12
+      ],
+      [
+       22,
+       14
+      ]
+     ],
+     "kind": "real",
+     "what": "Cleaned readings, loaded by store.ingest_run.",
+     "can_go_wrong": "Double-loading; see the storage box.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "store.ingest_run"
+      }
+     ]
+    },
+    {
+     "id": "e_ground_cli",
+     "from": "ground",
+     "to": "cli",
+     "label": "summary",
+     "route": [
+      [
+       38,
+       9
+      ],
+      [
+       38,
+       14
+      ]
+     ],
+     "kind": "real",
+     "what": "Event summaries and reliability numbers formatted as text.",
+     "can_go_wrong": "A wrong number here is a bug in summarize_events or format_report; the unit tests are the only check.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "pipeline.format_report"
+      }
+     ]
+    },
+    {
+     "id": "e_cli_people",
+     "from": "cli",
+     "to": "people",
+     "label": "text report",
+     "route": [
+      [
+       36,
+       19
+      ],
+      [
+       36,
+       22
+      ],
+      [
+       7,
+       22
+      ],
+      [
+       7,
+       19
+      ]
+     ],
+     "kind": "concept",
+     "what": "A person reading the report. Nothing automates this.",
+     "can_go_wrong": "Not detected: nobody is told when a report shows a problem.",
+     "impl": []
+    },
+    {
+     "id": "e_storage_people",
+     "from": "storage",
+     "to": "people",
+     "label": "queries",
+     "route": [
+      [
+       17,
+       16.5
+      ],
+      [
+       12,
+       16.5
+      ]
+     ],
+     "kind": "concept",
+     "what": "Dashboards or ad-hoc queries over the database. Concept only: no query layer or dashboard exists.",
+     "can_go_wrong": "Not implemented.",
+     "impl": []
+    }
+   ],
+   "narrow_order": [
+    "fleet",
+    "uplink",
+    "ground",
+    "storage",
+    "cli",
+    "people"
+   ]
+  }
+ },
+ "faults": [],
+ "module_levels": {
+  "l0": [
+   "__main__",
+   "sim"
+  ],
+  "l1": [
+   "aggregate",
+   "backpressure",
+   "decode",
+   "limits",
+   "models",
+   "ordering",
+   "pipeline",
+   "reliability",
+   "store"
+  ],
+  "l2": [
+   "can_bus"
+  ],
+  "l3": [
+   "diagnostics",
+   "firmware",
+   "uds"
+  ],
+  "l4": [
+   "crc",
+   "isotp",
+   "secoc"
+  ]
+ }
+}

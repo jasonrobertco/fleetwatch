@@ -11,6 +11,11 @@ Everything in the JSON comes from the code:
 - test files: whichever tests/*.py import the module
 - data-flow edges: variables traced through the wiring functions
   (run_pipeline, main) from the call that produced them to the call that uses them
+- fleet_run: counts from one seeded simulate_fleet + run_pipeline run (L1)
+- isotp / secoc / fault_trace: the real isotp.segment, secoc and
+  can_bus.FaultConfinement driven with fixed inputs (L4 sequence diagrams)
+- system_model: docs/system_model.json, embedded verbatim (hand-written boxes,
+  edges, fault paths and the module -> level map)
 - the packet walkthrough sample: produced by running the real stage functions
   on a small fixed stream
 - branch_only: modules missing from the `main` branch (git ls-tree). This is
@@ -37,6 +42,7 @@ PKG = ROOT / "fleetwatch"
 HTML = ROOT / "docs" / "architecture.html"
 DESIGN = ROOT / "docs" / "DESIGN.md"
 TESTS = ROOT / "tests"
+MODEL = ROOT / "docs" / "system_model.json"
 BEGIN = "<!-- BEGIN GENERATED: arch-data -->"
 END = "<!-- END GENERATED: arch-data -->"
 
@@ -378,6 +384,158 @@ def dlc_table() -> list[list[int]]:
     return [[d, can_fd_dlc_to_len(d)] for d in range(16)]
 
 
+
+# ------------------------------------------------- L1 / L4 runs of the real code
+
+def _src():
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+
+
+def build_fleet_run() -> dict:
+    """One seeded run through the real simulator and pipeline (in-memory SQLite)."""
+    _src()
+    from fleetwatch.pipeline import run_pipeline
+    from fleetwatch.sim import simulate_fleet
+    from fleetwatch.store import connect
+
+    units, duration, seed = 20, 1800, 7
+    stream = simulate_fleet(units=units, duration_s=duration, seed=seed)
+    rep = run_pipeline(stream, connect(":memory:"), "arch-run")
+    return {
+        "args": {"units": units, "duration_s": duration, "seed": seed},
+        "stream_bytes": len(stream),
+        "packets": rep.packets,
+        "duplicates": rep.duplicates,
+        "late_dropped": rep.late_dropped,
+        "lost": sum(g.missing for g in rep.gaps),
+        "violations": len(rep.violations),
+        "silences": sum(len(v) for v in rep.silences.values()),
+        "events_by_code": [{"code": s.key[0], "count": s.count, "units": s.units,
+                            "worst_severity": s.worst_severity} for s in rep.by_code],
+        "events_total": sum(s.count for s in rep.by_code),
+        "inserted": rep.ingest.inserted,
+        "skipped": rep.ingest.skipped,
+    }
+
+
+def build_isotp() -> dict:
+    """UDS 0x19 02 FF over ISO-TP: request, flow control, and a 15-byte 0x59 02 response."""
+    _src()
+    from fleetwatch import diagnostics, isotp, uds
+
+    request = bytes([0x19, diagnostics.SUB_REPORT_BY_STATUS_MASK, 0xFF])
+    records = [(0x012300, 0x09), (0x0A4F11, 0x2F), (0xC10087, 0x08)]
+    response = bytes([diagnostics.READ_DTC_RESPONSE_SID, diagnostics.SUB_REPORT_BY_STATUS_MASK, 0xFF])
+    for dtc, status in records:
+        response += dtc.to_bytes(3, "big") + bytes([status])
+    req_frames = isotp.segment(request)
+    resp_frames = isotp.segment(response)
+    fc = isotp.build_flow_control()
+    # Feed the response frames to the real reassembler, then parse it.
+    rx = isotp.IsoTpReassembler()
+    out = None
+    for i, f in enumerate(resp_frames):
+        out = rx.feed(f, 0.001 * i)
+    assert out == response and not rx.errors
+    parsed = uds.parse_uds_response(out)
+    mask, recs = diagnostics.parse_read_dtc_by_status_mask(out)
+    return {
+        "request": request.hex(" "),
+        "response": response.hex(" "),
+        "response_len": len(response),
+        "request_frames": [f.hex(" ") for f in req_frames],
+        "response_frames": [f.hex(" ") for f in resp_frames],
+        "flow_control": fc.hex(" "),
+        "uds": {"positive": parsed.positive, "service": f"0x{parsed.service:02X}"},
+        "availability_mask": f"0x{mask:02X}",
+        "dtcs": [{"code": r.code, "status_byte": f"0x{s:02X}", "confirmed": r.status.confirmed,
+                  "test_failed": r.status.test_failed}
+                 for r, (_, s) in zip(recs, records)],
+    }
+
+
+def build_secoc() -> dict:
+    """Run the real SecOC sender/receiver through accept, replay, outage and resync."""
+    _src()
+    from fleetwatch.secoc import SecOcReceiver, SecOcSender
+
+    key, data_id = b"arch-demo-key-16b", 0x123
+    tx, rx = SecOcSender(key, data_id), SecOcReceiver(key, data_id)
+    p1, p2, p3 = bytes([0x01, 0x2C]), bytes([0x01, 0x2D]), bytes([0x01, 0x2E])
+    f1 = tx.protect(p1)
+    r1 = rx.verify(f1)
+    f2 = tx.protect(p2)
+    r2 = rx.verify(f2)
+    replay = rx.verify(f1)  # attacker re-sends the first frame
+    # Link outage: 40 frames are sent and never received, so the receiver falls behind.
+    for _ in range(40):
+        tx.protect(p2)
+    f_lost = tx.protect(p3)
+    after_outage = rx.verify(f_lost)
+    counter, tag = tx.resync_message()
+    resynced = rx.resync(counter, tag)
+    f_next = tx.protect(p3)
+    r_next = rx.verify(f_next)
+    # The same replay much later: more than one 8-bit counter epoch old.
+    for _ in range(600):
+        rx.verify(tx.protect(p2))
+    ancient = rx.verify(f1)
+
+    def split(frame, payload):
+        return {"hex": frame.hex(" "), "data": payload.hex(" "), "fv": frame[len(payload):len(payload) + 1].hex(),
+                "mac": frame[len(payload) + 1:].hex()}
+
+    return {
+        "fv_bits": 8, "mac_bits": 24, "window": rx.window,
+        "frame1": split(f1, p1), "frame2": split(f2, p2),
+        "verify1": r1.name, "verify2": r2.name,
+        "replay": replay.name, "after_outage": after_outage.name,
+        "resync_counter": counter, "resync_ok": resynced, "next": r_next.name,
+        "ancient_replay": ancient.name,
+    }
+
+
+def build_fault_trace() -> dict:
+    """Drive a real FaultConfinement: errors until bus-off, a few ignored events, recovery."""
+    _src()
+    from fleetwatch.can_bus import RECOVERY_SEQUENCES, FaultConfinement
+
+    fc = FaultConfinement()
+    trace = []
+
+    def rec(event):
+        trace.append({"step": len(trace), "event": event, "tec": fc.tec, "rec": fc.rec, "state": fc.state.value})
+
+    rec("start")
+    for _ in range(12):
+        fc.tx_error(); rec("tx_error")
+    for _ in range(4):
+        fc.tx_success(); rec("tx_success")
+    while fc.state.value != "bus_off":
+        fc.tx_error(); rec("tx_error")
+    fc.tx_error(); rec("tx_error (ignored, bus-off)")
+    early = fc.recover(); rec("recover (too early)")
+    fc.observe_recessive_sequences(RECOVERY_SEQUENCES); rec("128 recessive sequences")
+    ok = fc.recover(); rec("recover")
+    for _ in range(3):
+        fc.tx_success(); rec("tx_success")
+    # Transition positions in `trace` (the class counts only its own calls, so find them by state change).
+    moves = [{"step": b["step"], "old": a["state"], "new": b["state"]}
+             for a, b in zip(trace, trace[1:]) if a["state"] != b["state"]]
+    assert [(m["old"], m["new"]) for m in moves] == [(t.old.value, t.new.value) for t in fc.transitions]
+    return {
+        "trace": trace,
+        "transitions": moves,
+        "recover_too_early": early, "recover_ok": ok,
+        "passive_limit": 128, "bus_off_limit": 255,
+    }
+
+
+def load_model() -> dict:
+    return json.loads(MODEL.read_text())
+
+
 # --------------------------------------------------------------------- output
 
 def branch_only(modules: dict[str, dict], base: str = "main") -> list[str]:
@@ -397,6 +555,11 @@ def build_data(with_git: bool = True) -> dict:
         "flow": trace_flow(modules),
         "sample": build_sample(),
         "dlc": dlc_table(),
+        "fleet_run": build_fleet_run(),
+        "isotp": build_isotp(),
+        "secoc": build_secoc(),
+        "fault_trace": build_fault_trace(),
+        "system_model": load_model(),
     }
     if with_git:
         data["branch_only"] = branch_only(modules)

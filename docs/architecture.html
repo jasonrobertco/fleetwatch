@@ -7,8 +7,9 @@
 <!--
   Open this file directly in a browser. No build step, no network.
   The block between the GENERATED markers is written by scripts/gen_architecture.py
-  from the code. Hand-written text (layer labels, walkthrough narration, CAN field
-  notes) is in the <script> at the bottom and refers to code as fn:module.name;
+  from the code, plus docs/system_model.json (boxes, edges, fault paths, written by
+  hand) which is embedded verbatim. Walkthrough narration and CAN field notes are in
+  the <script> at the bottom and refer to code as fn:module.name;
   tests/test_architecture.py fails if the data is stale or a reference is broken.
 -->
 <style>
@@ -193,7 +194,7 @@ select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var
 .bytemap span.k { background: var(--accent-soft); border-color: #b9cde9; }
 .usage { border-top: 1px solid var(--line-soft); padding: 10px 0; }
 
-@media (max-width: 900px) {
+@media (max-width: 899px) {
   .two-col, .walk { grid-template-columns: minmax(0, 1fr); }
   .detail, ol.steps { position: static; max-height: none; }
   .layer { grid-template-columns: minmax(0, 1fr); }
@@ -202,50 +203,207 @@ select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var
   .map-scroll { max-height: none; }
 }
 @media (prefers-reduced-motion: reduce) { .sym.flash { transition: none; } }
+
+/* ---------- Shell: header, breadcrumb, overlay ---------- */
+header.top .hdr { display: flex; align-items: center; gap: 12px 20px; flex-wrap: wrap; }
+nav.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: 14px; flex: 1 1 320px; min-width: 0; }
+nav.crumbs a { color: var(--accent); text-decoration: none; padding: 2px 6px; border-radius: 4px; }
+nav.crumbs a:hover { background: var(--accent-soft); }
+nav.crumbs .sep { color: var(--muted); }
+nav.crumbs .here { font-weight: 600; padding: 2px 6px; }
+.ovsel { font-size: 13px; color: var(--muted); display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }
+.ovsel select { color: var(--fg); min-width: 170px; }
+.ovsel[hidden] { display: none; }
+.ovsel.on select { border-color: var(--accent); background: var(--accent-soft); }
+
+.lvl-head { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: flex-start; justify-content: space-between; margin-bottom: 14px; }
+.lvl-head .txt { flex: 1 1 520px; min-width: 0; }
+.lvl-head .lede { margin: 0 0 10px; }
+.hdr-tools { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.subnav { margin-top: 4px; }
+.ov-banner { display: none; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 6px 6px 0; padding: 8px 14px; margin: 0 0 14px; font-size: 14px; }
+.ov-banner.on { display: block; }
+.ov-narrow { display: none; }
+
+/* ---------- Diagram stage ---------- */
+.two-col2 { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.stage-panel { overflow: hidden; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; justify-content: space-between; padding: 8px 14px; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; color: var(--muted); }
+.lgd { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+.lgd span { display: inline-flex; align-items: center; gap: 5px; }
+.lgd i { display: inline-block; width: 20px; height: 12px; border-radius: 4px; border: 1.6px solid var(--accent); background: #fff; }
+.lgd i.c { border-color: #9aa4b1; background: var(--tint2); }
+.lgd i.d { border-style: dashed; }
+.lgd b { font-size: 10px; font-weight: 700; padding: 0 5px; border-radius: 7px; background: var(--accent); color: #fff; line-height: 14px; }
+.mm { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.mm a { font-family: var(--mono); font-size: 11.5px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); text-decoration: none; background: var(--panel); }
+.mm a:hover { background: var(--tint1); }
+.mm a.cur { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+.mm .from { margin-left: 6px; }
+.stage { position: relative; overflow: hidden; background: var(--panel); }
+.stage svg.dg { display: block; width: 100%; height: auto; transform-origin: 0 0; }
+.stage svg.dg.anim { transition: transform .25s ease; }
+.dg text { font-family: var(--sans); }
+.dg .box { cursor: pointer; }
+.dg .box rect.bx { fill: #fff; stroke: var(--accent); stroke-width: 1.6; }
+.dg .box.concept rect.bx, .dg .box.planned rect.bx { fill: var(--tint2); stroke: #9aa4b1; }
+.dg .box.dashed rect.bx { stroke-dasharray: 6 4; }
+.dg .box.concept .nm, .dg .box.planned .nm { fill: var(--muted); }
+.dg .box:hover rect.bx { stroke-width: 2.4; }
+.dg .box.sel rect.bx { stroke-width: 3; stroke: var(--accent-ink); }
+.dg .nm { font-size: 12.5px; font-weight: 700; fill: var(--fg); }
+.dg .sb { font-size: 11px; fill: var(--muted); }
+.dg .sb.mono, .dg .st { font-family: var(--mono); }
+.dg .st { font-size: 11px; fill: var(--accent-ink); }
+.dg .box.concept .st, .dg .box.planned .st { fill: var(--muted); }
+.dg .pill rect { fill: var(--accent); }
+.dg .pill.sim rect { fill: #fff; stroke: var(--accent); stroke-width: 1.2; }
+.dg .pill.sim text { fill: var(--accent-ink); }
+.dg .pill.plan rect { fill: #fff; stroke: #9aa4b1; stroke-width: 1.2; }
+.dg .pill.plan text { fill: var(--muted); }
+.dg .pill.zoom rect { fill: #fff; stroke: var(--accent); stroke-width: 1.2; }
+.dg .pill.zoom text { fill: var(--accent-ink); }
+.dg .pill text { font-size: 10px; font-weight: 700; fill: #fff; text-anchor: middle; }
+.dg .edge path.ln { fill: none; stroke: var(--accent); stroke-width: 1.8; }
+.dg .edge.concept path.ln { stroke: #9aa4b1; }
+.dg .edge path.hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
+.dg .edge:hover path.ln { stroke-width: 3; }
+.dg .edge.sel path.ln { stroke-width: 3.2; stroke: var(--accent-ink); }
+.dg .el { font-size: 11px; fill: var(--accent-ink); font-family: var(--mono); }
+.dg .edge.concept .el { fill: var(--muted); }
+.dg .noted { font-size: 11px; fill: var(--muted); font-family: var(--mono); }
+.dg.hasov .dimmable { opacity: .45; }
+.dg .ov rect.bx { stroke: var(--accent); stroke-width: 3.6; fill: var(--accent-soft); }
+.dg .ov.concept rect.bx, .dg .ov.planned rect.bx { fill: var(--accent-soft); stroke: var(--accent); }
+.dg .edge.ov path.ln { stroke: var(--accent); stroke-width: 4; }
+.dg .gap rect.bx { stroke: #4b5360; stroke-width: 3.6; fill: #d9dde3; }
+.dg .gap .nm { fill: #2b313a; }
+.dg .edge.gap path.ln { stroke: #4b5360; stroke-width: 4; }
+.dg .stepn circle { fill: var(--accent); }
+.dg .stepn.gap circle { fill: #4b5360; }
+.dg .stepn text { font-size: 11px; font-weight: 700; fill: #fff; text-anchor: middle; }
+.dg .gappill rect { fill: #4b5360; }
+.dg .gappill text { font-size: 10px; font-weight: 700; fill: #fff; text-anchor: middle; }
+/* sequence diagrams and chart */
+.dg .lifeline { stroke: #b9c1cc; stroke-width: 1.4; }
+.dg .head rect { fill: #fff; stroke: var(--accent); stroke-width: 1.6; }
+.dg .head.concept rect, .dg .head.planned rect { fill: var(--tint2); stroke: #9aa4b1; }
+.dg .head .nm { text-anchor: middle; }
+.dg .msg { cursor: pointer; }
+.dg .msg path.ln, .dg .msg line.ln { fill: none; stroke: var(--accent); stroke-width: 1.8; }
+.dg .msg.concept path.ln, .dg .msg.concept line.ln { stroke: #9aa4b1; }
+.dg .msg .ml { font-size: 12px; font-family: var(--mono); fill: var(--fg); }
+.dg .msg .mf { font-size: 10.5px; font-family: var(--mono); fill: var(--accent-ink); }
+.dg .msg.concept .mf { fill: var(--muted); }
+.dg .msg rect.hit { fill: transparent; }
+.dg .msg:hover path.ln, .dg .msg:hover line.ln { stroke-width: 3; }
+.dg .msg.sel .ml { font-weight: 700; }
+.dg .msg.ov path.ln, .dg .msg.ov line.ln { stroke-width: 4; }
+.dg .msg.ov .ml { font-weight: 700; }
+.dg .msg.gap path.ln { stroke: #4b5360; }
+.dg .ax { stroke: #8b95a3; stroke-width: 1; }
+.dg .grid { stroke: var(--line-soft); stroke-width: 1; }
+.dg .tl { font-size: 11px; fill: var(--muted); }
+.dg .band { cursor: pointer; }
+.dg .band.sel { stroke: var(--accent-ink); stroke-width: 2; }
+.dg .tec { fill: none; stroke: var(--accent); stroke-width: 2.4; }
+.dg .mk { fill: #fff; stroke: var(--accent); stroke-width: 2.4; cursor: pointer; }
+.dg .mk.ov, .dg .mk.sel { fill: var(--accent); }
+.dg .thr { stroke: #6b7480; stroke-width: 1.2; stroke-dasharray: 2 3; }
+
+/* ---------- Detail panel ---------- */
+.detail h2 { margin: 0 0 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.chip { font-size: 11px; font-weight: 600; padding: 0 8px; border-radius: 9px; line-height: 19px; border: 1px solid var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
+.chip.grey { border-color: var(--line); color: var(--muted); background: var(--tint1); }
+.chip.dash { border-style: dashed; background: #fff; }
+.grey-text { color: var(--muted); }
+.impl { margin: 0; padding: 0; list-style: none; }
+.impl li { margin: 3px 0; }
+.btnrow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.ovstep { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 8px 10px; border-radius: 0 6px 6px 0; margin: 10px 0; font-size: 13.5px; }
+.ovstep.gap { border-left-color: #4b5360; background: var(--tint2); }
+ol.path { margin: 6px 0 0; padding-left: 22px; font-size: 13.5px; }
+ol.path li { margin: 5px 0; }
+ol.path li.gap { color: #4b5360; background: var(--tint2); border-radius: 4px; padding: 2px 6px; margin-left: -6px; }
+ol.path li.here { font-weight: 600; }
+ol.path .lv { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+
+/* ---------- Narrow list view ---------- */
+.narrow-list { display: none; }
+.nitem { padding: 12px 14px; margin: 0 0 10px; }
+.nitem h2 { font-size: 16px; margin: 0 0 4px; }
+.nitem p { margin: 0 0 6px; }
+.nitem .lab { font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; margin-top: 6px; }
+.nitem.concept { background: var(--tint1); }
+.nitem.dash { border-style: dashed; border-color: var(--accent); }
+.lvl-sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; border: 1px solid #8b95a3; vertical-align: -1px; }
+.node .lv { font-size: 10.5px; font-weight: 700; fill: var(--accent-ink); }
+
+@media (min-width: 900px) { .only-narrow { display: none !important; } }
+@media (max-width: 899px) {
+  .two-col2 { display: none; }
+  .narrow-list { display: block; }
+  .ov-narrow.on { display: block; margin-bottom: 14px; }
+  .ov-banner.on { display: none; }
+  .stage-panel, .only-wide, .map-pane, .strip-scroll, #strip-wrap { display: none !important; }
+  .ovsel select { min-width: 0; }
+}
+
 </style>
 </head>
 <body>
 <header class="top">
-  <div class="wrap">
+  <div class="wrap hdr">
     <div class="brand"><span class="mono">fleetwatch</span> architecture</div>
-    <nav class="tabs" role="tablist" aria-label="Views">
-      <button role="tab" id="tab-layers" data-view="layers">Layers</button>
-      <button role="tab" id="tab-code" data-view="code">Code map</button>
-      <button role="tab" id="tab-walk" data-view="walk">Packet walkthrough</button>
-      <button role="tab" id="tab-can" data-view="can">CAN frame</button>
-    </nav>
+    <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+    <label class="ovsel" id="ovsel">Fault overlay <select id="overlay" aria-label="Fault overlay"></select></label>
   </div>
 </header>
 
 <main class="wrap">
-  <section class="view" id="view-layers" role="tabpanel" aria-labelledby="tab-layers">
-    <h1>Layers</h1>
-    <p class="lede">Read it bottom to top to follow the data: bytes are decoded at the bottom, and fleet-wide answers come out at the top. Click a file or function to open it in the code map.</p>
-    <div class="note" id="sim-note"></div>
-    <div class="layers" id="layer-list"></div>
+  <div class="note ov-narrow" id="ov-narrow"></div>
+
+  <section class="view" id="view-diagram">
+    <div class="lvl-head" id="head-d"></div>
+    <div class="ov-banner" id="banner-d"></div>
+    <div class="two-col2">
+      <div class="panel stage-panel">
+        <div class="toolbar"><span class="lgd" id="legend"></span><span class="mm"></span></div>
+        <div class="stage" id="stage"></div>
+      </div>
+      <aside class="panel detail" id="detail" aria-live="polite"></aside>
+    </div>
+    <div class="narrow-list" id="nlist"></div>
   </section>
 
-  <section class="view" id="view-code" role="tabpanel" aria-labelledby="tab-code" hidden>
-    <h1>Code map</h1>
-    <p class="lede">Every module in <code>fleetwatch/</code>. <b>Imports</b> shows which file imports which. <b>Data flow</b> shows what each stage hands to the next, traced through <a class="ref" data-ref="pipeline.run_pipeline">pipeline.run_pipeline</a> and <a class="ref" data-ref="__main__.main">__main__.main</a>. Click a box for its functions, types, design notes and tests.</p>
+  <section class="view" id="view-code" hidden>
+    <div class="lvl-head" id="head-code"></div>
+    <div class="ov-banner" id="banner-code"></div>
     <div class="two-col">
       <div class="panel map-pane">
         <div class="map-toolbar">
           <span class="seg" role="group" aria-label="Arrange by">
             <button type="button" id="mode-imp" aria-pressed="true">Imports</button>
             <button type="button" id="mode-flow" aria-pressed="false">Data flow</button>
+            <button type="button" id="mode-lvl" aria-pressed="false">By level</button>
           </span>
           <span class="muted" id="mode-hint"></span>
           <span class="legend"><svg width="34" height="10" aria-hidden="true"><line x1="0" y1="5" x2="34" y2="5" stroke="#1f5fa8" stroke-width="2" stroke-dasharray="5 3"/></svg>dashed box = only on <code>vehicle-network</code></span>
+          <span class="lgd" id="lvl-legend"></span>
         </div>
         <div class="map-scroll"><svg id="map" role="img" aria-label="Module map"></svg></div>
       </div>
-      <aside class="panel detail" id="mod-detail" aria-live="polite"></aside>
+      <div>
+        <div class="narrow-list" id="code-list"></div>
+        <aside class="panel detail" id="mod-detail" aria-live="polite"></aside>
+      </div>
     </div>
   </section>
 
-  <section class="view" id="view-walk" role="tabpanel" aria-labelledby="tab-walk" hidden>
-    <h1>Packet walkthrough</h1>
+  <section class="view" id="view-walk" hidden>
+    <div class="lvl-head" id="head-walk"></div>
+    <div class="ov-banner" id="banner-walk"></div>
     <p class="lede" id="walk-lede"></p>
     <div class="walk">
       <ol class="steps panel" id="step-list"></ol>
@@ -253,19 +411,22 @@ select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var
     </div>
   </section>
 
-  <section class="view" id="view-can" role="tabpanel" aria-labelledby="tab-can" hidden>
-    <h1>CAN frame</h1>
-    <p class="lede">One data frame as it goes on the wire, bit by bit. Click a field to see what it does and which function reads it. Fields that only the CAN controller hardware handles say so. Stuff bits (inserted after five identical bits) are added by the controller and not drawn.</p>
-    <div class="can-controls">
-      <span class="seg" role="group" aria-label="Frame format">
-        <button type="button" id="fmt-classic" aria-pressed="true">Classic CAN</button>
-        <button type="button" id="fmt-fd" aria-pressed="false">CAN FD</button>
-      </span>
-      <label>DLC <select id="dlc"></select></label>
-      <span class="muted small">Example ID <code>0x123</code>. CRC bits are left blank because the controller computes them.</span>
+  <section class="view" id="view-can" hidden>
+    <div class="lvl-head" id="head-can"></div>
+    <div class="ov-banner" id="banner-can"></div>
+    <div id="strip-wrap">
+      <div class="can-controls">
+        <span class="seg" role="group" aria-label="Frame format">
+          <button type="button" id="fmt-classic" aria-pressed="true">Classic CAN</button>
+          <button type="button" id="fmt-fd" aria-pressed="false">CAN FD</button>
+        </span>
+        <label>DLC <select id="dlc"></select></label>
+        <span class="muted small">Example ID <code>0x123</code>. CRC bits are left blank because the controller computes them. Stuff bits (inserted after five identical bits) are added by the controller and not drawn.</span>
+      </div>
+      <div class="panel strip-scroll"><div class="strip" id="strip"></div></div>
+      <div class="panel can-detail" id="field-detail"></div>
     </div>
-    <div class="panel strip-scroll"><div class="strip" id="strip"></div></div>
-    <div class="panel can-detail" id="field-detail"></div>
+    <div class="narrow-list" id="can-list"></div>
   </section>
 </main>
 
@@ -2638,6 +2799,797 @@ select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var
    64
   ]
  ],
+ "fleet_run": {
+  "args": {
+   "units": 20,
+   "duration_s": 1800,
+   "seed": 7
+  },
+  "stream_bytes": 787138,
+  "packets": 35779,
+  "duplicates": 184,
+  "late_dropped": 0,
+  "lost": 345,
+  "violations": 1,
+  "silences": 1,
+  "events_by_code": [
+   {
+    "code": "silent",
+    "count": 1,
+    "units": 1,
+    "worst_severity": 2
+   },
+   {
+    "code": "temp_c_red",
+    "count": 1,
+    "units": 1,
+    "worst_severity": 2
+   },
+   {
+    "code": "packet_loss",
+    "count": 341,
+    "units": 20,
+    "worst_severity": 1
+   }
+  ],
+  "events_total": 343,
+  "inserted": 71190,
+  "skipped": 0
+ },
+ "isotp": {
+  "request": "19 02 ff",
+  "response": "59 02 ff 01 23 00 09 0a 4f 11 2f c1 00 87 08",
+  "response_len": 15,
+  "request_frames": [
+   "03 19 02 ff 00 00 00 00"
+  ],
+  "response_frames": [
+   "10 0f 59 02 ff 01 23 00",
+   "21 09 0a 4f 11 2f c1 00",
+   "22 87 08 00 00 00 00 00"
+  ],
+  "flow_control": "30 00 00 00 00 00 00 00",
+  "uds": {
+   "positive": true,
+   "service": "0x19"
+  },
+  "availability_mask": "0xFF",
+  "dtcs": [
+   {
+    "code": "P0123",
+    "status_byte": "0x09",
+    "confirmed": true,
+    "test_failed": true
+   },
+   {
+    "code": "P0A4F",
+    "status_byte": "0x2F",
+    "confirmed": true,
+    "test_failed": true
+   },
+   {
+    "code": "U0100",
+    "status_byte": "0x08",
+    "confirmed": true,
+    "test_failed": false
+   }
+  ]
+ },
+ "secoc": {
+  "fv_bits": 8,
+  "mac_bits": 24,
+  "window": 16,
+  "frame1": {
+   "hex": "01 2c 01 5a 88 72",
+   "data": "01 2c",
+   "fv": "01",
+   "mac": "5a8872"
+  },
+  "frame2": {
+   "hex": "01 2d 02 b4 a7 cf",
+   "data": "01 2d",
+   "fv": "02",
+   "mac": "b4a7cf"
+  },
+  "verify1": "OK",
+  "verify2": "OK",
+  "replay": "REPLAY",
+  "after_outage": "OUT_OF_WINDOW",
+  "resync_counter": 43,
+  "resync_ok": true,
+  "next": "OK",
+  "ancient_replay": "OUT_OF_WINDOW"
+ },
+ "fault_trace": {
+  "trace": [
+   {
+    "step": 0,
+    "event": "start",
+    "tec": 0,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 1,
+    "event": "tx_error",
+    "tec": 8,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 2,
+    "event": "tx_error",
+    "tec": 16,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 3,
+    "event": "tx_error",
+    "tec": 24,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 4,
+    "event": "tx_error",
+    "tec": 32,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 5,
+    "event": "tx_error",
+    "tec": 40,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 6,
+    "event": "tx_error",
+    "tec": 48,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 7,
+    "event": "tx_error",
+    "tec": 56,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 8,
+    "event": "tx_error",
+    "tec": 64,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 9,
+    "event": "tx_error",
+    "tec": 72,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 10,
+    "event": "tx_error",
+    "tec": 80,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 11,
+    "event": "tx_error",
+    "tec": 88,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 12,
+    "event": "tx_error",
+    "tec": 96,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 13,
+    "event": "tx_success",
+    "tec": 95,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 14,
+    "event": "tx_success",
+    "tec": 94,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 15,
+    "event": "tx_success",
+    "tec": 93,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 16,
+    "event": "tx_success",
+    "tec": 92,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 17,
+    "event": "tx_error",
+    "tec": 100,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 18,
+    "event": "tx_error",
+    "tec": 108,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 19,
+    "event": "tx_error",
+    "tec": 116,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 20,
+    "event": "tx_error",
+    "tec": 124,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 21,
+    "event": "tx_error",
+    "tec": 132,
+    "rec": 0,
+    "state": "error_passive"
+   },
+   {
+    "step": 22,
+    "event": "tx_error",
+    "tec": 140,
+    "rec": 0,
+    "state": "error_passive"
+   },
+   {
+    "step": 23,
+    "event": "tx_error",
+    "tec": 148,
+    "rec": 0,
+    "state": "error_passive"
+   },
+   {
+    "step": 24,
+    "event": "tx_error",
+    "tec": 156,
+    "rec": 0,
+    "state": "error_passive"
+   },
+   {
+    "step": 25,
+    "event": "tx_error",
+    "tec": 164,
+    "rec": 0,
+    "state": "error_passive"
+   },
+   {
+    "step": 26,
+    "event": "tx_error",
+    "tec": 172,
+    "rec": 0,
+    "state": "error_passive"
+   },
+   {
+    "step": 27,
+    "event": "tx_error",
+    "tec": 180,
+    "rec": 0,
+    "state": "error_passive"
+   },
+   {
+    "step": 28,
+    "event": "tx_error",
+    "tec": 188,
+    "rec": 0,
+    "state": "error_passive"
+   },
+   {
+    "step": 29,
+    "event": "tx_error",
+    "tec": 196,
+    "rec": 0,
+    "state": "error_passive"
+   },
+   {
+    "step": 30,
+    "event": "tx_error",
+    "tec": 204,
+    "rec": 0,
+    "state": "error_passive"
+   },
+   {
+    "step": 31,
+    "event": "tx_error",
+    "tec": 212,
+    "rec": 0,
+    "state": "error_passive"
+   },
+   {
+    "step": 32,
+    "event": "tx_error",
+    "tec": 220,
+    "rec": 0,
+    "state": "error_passive"
+   },
+   {
+    "step": 33,
+    "event": "tx_error",
+    "tec": 228,
+    "rec": 0,
+    "state": "error_passive"
+   },
+   {
+    "step": 34,
+    "event": "tx_error",
+    "tec": 236,
+    "rec": 0,
+    "state": "error_passive"
+   },
+   {
+    "step": 35,
+    "event": "tx_error",
+    "tec": 244,
+    "rec": 0,
+    "state": "error_passive"
+   },
+   {
+    "step": 36,
+    "event": "tx_error",
+    "tec": 252,
+    "rec": 0,
+    "state": "error_passive"
+   },
+   {
+    "step": 37,
+    "event": "tx_error",
+    "tec": 260,
+    "rec": 0,
+    "state": "bus_off"
+   },
+   {
+    "step": 38,
+    "event": "tx_error (ignored, bus-off)",
+    "tec": 260,
+    "rec": 0,
+    "state": "bus_off"
+   },
+   {
+    "step": 39,
+    "event": "recover (too early)",
+    "tec": 260,
+    "rec": 0,
+    "state": "bus_off"
+   },
+   {
+    "step": 40,
+    "event": "128 recessive sequences",
+    "tec": 260,
+    "rec": 0,
+    "state": "bus_off"
+   },
+   {
+    "step": 41,
+    "event": "recover",
+    "tec": 0,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 42,
+    "event": "tx_success",
+    "tec": 0,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 43,
+    "event": "tx_success",
+    "tec": 0,
+    "rec": 0,
+    "state": "error_active"
+   },
+   {
+    "step": 44,
+    "event": "tx_success",
+    "tec": 0,
+    "rec": 0,
+    "state": "error_active"
+   }
+  ],
+  "transitions": [
+   {
+    "step": 21,
+    "old": "error_active",
+    "new": "error_passive"
+   },
+   {
+    "step": 37,
+    "old": "error_passive",
+    "new": "bus_off"
+   },
+   {
+    "step": 41,
+    "old": "bus_off",
+    "new": "error_active"
+   }
+  ],
+  "recover_too_early": false,
+  "recover_ok": true,
+  "passive_limit": 128,
+  "bus_off_limit": 255
+ },
+ "system_model": {
+  "grid": 20,
+  "level_order": [
+   "l0"
+  ],
+  "levels": {
+   "l0": {
+    "id": "l0",
+    "type": "diagram",
+    "crumb": "Fleet",
+    "title": "Level 0: the whole system",
+    "intro": "A fleet of assets sends telemetry over a lossy radio link to ground ingest, which decodes it and loads it into storage. Only the left half is simulated and only the middle is the real fleetwatch pipeline. The CLI report is the only output that exists; engineers and dashboards are concept only.",
+    "parent": null,
+    "canvas": {
+     "w": 48,
+     "h": 24
+    },
+    "boxes": [
+     {
+      "id": "fleet",
+      "name": "Fleet of assets",
+      "x": 2,
+      "y": 4,
+      "w": 10,
+      "h": 5,
+      "kind": "real",
+      "sub": [
+       "telemetry source",
+       "simulated"
+      ],
+      "sim": true,
+      "what": "The units that produce telemetry: temperature and current once a second each. Here they are made up by the simulator.",
+      "can_go_wrong": "A unit goes quiet or runs hot. Detected once its packets reach the ground: reliability.find_silences and limits.detect_violations.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "sim.simulate_fleet"
+       }
+      ]
+     },
+     {
+      "id": "uplink",
+      "name": "Radio / uplink",
+      "x": 17,
+      "y": 4,
+      "w": 10,
+      "h": 5,
+      "kind": "real",
+      "sub": [
+       "lossy link",
+       "simulated"
+      ],
+      "sim": true,
+      "what": "The lossy link between the assets and the ground. The simulator injects loss, duplicates and late delivery to imitate it.",
+      "can_go_wrong": "Packets are lost, repeated or arrive late. Detected on the ground: ordering.find_sequence_gaps, ordering.dedupe and ordering.reorder.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "sim.simulate_fleet"
+       }
+      ]
+     },
+     {
+      "id": "ground",
+      "name": "Ground ingest",
+      "x": 32,
+      "y": 4,
+      "w": 10,
+      "h": 5,
+      "kind": "real",
+      "sub": [
+       "fleetwatch pipeline",
+       "real code"
+      ],
+      "what": "The fleetwatch pipeline: it decodes the byte stream, cleans it, finds problems and summarizes them. This is the real code.",
+      "can_go_wrong": "Corrupt or truncated input. decode raises on a truncated packet instead of returning garbage; a partial tail is kept for the next read.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "pipeline.run_pipeline"
+       }
+      ]
+     },
+     {
+      "id": "storage",
+      "name": "Storage",
+      "x": 17,
+      "y": 14,
+      "w": 10,
+      "h": 5,
+      "kind": "real",
+      "sub": [
+       "SQLite",
+       "store.py"
+      ],
+      "what": "A SQLite database holding every cleaned reading, loaded once per run.",
+      "can_go_wrong": "Loading the same run twice would double-count. store.ingest_run is idempotent per run id and raises RunConflictError if the data differs.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "store.ingest_run"
+       },
+       {
+        "lang": "py",
+        "ref": "store.connect"
+       }
+      ]
+     },
+     {
+      "id": "cli",
+      "name": "CLI report",
+      "x": 32,
+      "y": 14,
+      "w": 10,
+      "h": 5,
+      "kind": "real",
+      "sub": [
+       "text output",
+       "only real output"
+      ],
+      "what": "A text report: packets, drops, events by code, worst units, fleet MTBF. It is the only output fleetwatch has.",
+      "can_go_wrong": "Nothing pushes it to anyone: a person has to run it. fleetwatch does not detect that nobody read it.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "pipeline.format_report"
+       },
+       {
+        "lang": "py",
+        "ref": "__main__.main"
+       }
+      ]
+     },
+     {
+      "id": "people",
+      "name": "Engineers",
+      "x": 2,
+      "y": 14,
+      "w": 10,
+      "h": 5,
+      "kind": "concept",
+      "sub": [
+       "and dashboards",
+       "concept only"
+      ],
+      "what": "The people who would act on the findings, through dashboards and alerts. None of that exists yet.",
+      "can_go_wrong": "Not implemented, so there is nothing to go wrong or to detect.",
+      "impl": []
+     }
+    ],
+    "edges": [
+     {
+      "id": "e_fleet_uplink",
+      "from": "fleet",
+      "to": "uplink",
+      "label": "telemetry",
+      "route": [
+       [
+        12,
+        6.5
+       ],
+       [
+        17,
+        6.5
+       ]
+      ],
+      "kind": "real",
+      "what": "CCSDS space packets with temperature and current.",
+      "can_go_wrong": "See the fleet and uplink boxes.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "sim.simulate_fleet"
+       }
+      ]
+     },
+     {
+      "id": "e_uplink_ground",
+      "from": "uplink",
+      "to": "ground",
+      "label": "byte stream",
+      "route": [
+       [
+        27,
+        6.5
+       ],
+       [
+        32,
+        6.5
+       ]
+      ],
+      "kind": "real",
+      "what": "One byte stream: loss, duplicates and reordering already applied.",
+      "can_go_wrong": "See the uplink box.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "sim.simulate_fleet"
+       }
+      ]
+     },
+     {
+      "id": "e_ground_storage",
+      "from": "ground",
+      "to": "storage",
+      "label": "readings",
+      "route": [
+       [
+        34,
+        9
+       ],
+       [
+        34,
+        12
+       ],
+       [
+        22,
+        12
+       ],
+       [
+        22,
+        14
+       ]
+      ],
+      "kind": "real",
+      "what": "Cleaned readings, loaded by store.ingest_run.",
+      "can_go_wrong": "Double-loading; see the storage box.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "store.ingest_run"
+       }
+      ]
+     },
+     {
+      "id": "e_ground_cli",
+      "from": "ground",
+      "to": "cli",
+      "label": "summary",
+      "route": [
+       [
+        38,
+        9
+       ],
+       [
+        38,
+        14
+       ]
+      ],
+      "kind": "real",
+      "what": "Event summaries and reliability numbers formatted as text.",
+      "can_go_wrong": "A wrong number here is a bug in summarize_events or format_report; the unit tests are the only check.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "pipeline.format_report"
+       }
+      ]
+     },
+     {
+      "id": "e_cli_people",
+      "from": "cli",
+      "to": "people",
+      "label": "text report",
+      "route": [
+       [
+        36,
+        19
+       ],
+       [
+        36,
+        22
+       ],
+       [
+        7,
+        22
+       ],
+       [
+        7,
+        19
+       ]
+      ],
+      "kind": "concept",
+      "what": "A person reading the report. Nothing automates this.",
+      "can_go_wrong": "Not detected: nobody is told when a report shows a problem.",
+      "impl": []
+     },
+     {
+      "id": "e_storage_people",
+      "from": "storage",
+      "to": "people",
+      "label": "queries",
+      "route": [
+       [
+        17,
+        16.5
+       ],
+       [
+        12,
+        16.5
+       ]
+      ],
+      "kind": "concept",
+      "what": "Dashboards or ad-hoc queries over the database. Concept only: no query layer or dashboard exists.",
+      "can_go_wrong": "Not implemented.",
+      "impl": []
+     }
+    ],
+    "narrow_order": [
+     "fleet",
+     "uplink",
+     "ground",
+     "storage",
+     "cli",
+     "people"
+    ]
+   }
+  },
+  "faults": [],
+  "module_levels": {
+   "l0": [
+    "__main__",
+    "sim"
+   ],
+   "l1": [
+    "aggregate",
+    "backpressure",
+    "decode",
+    "limits",
+    "models",
+    "ordering",
+    "pipeline",
+    "reliability",
+    "store"
+   ],
+   "l2": [
+    "can_bus"
+   ],
+   "l3": [
+    "diagnostics",
+    "firmware",
+    "uds"
+   ],
+   "l4": [
+    "crc",
+    "isotp",
+    "secoc"
+   ]
+  }
+ },
  "branch_only": [
   "can_bus",
   "crc",
@@ -2662,48 +3614,510 @@ const BRANCH = new Set(D.branch_only || []);
    fn:module.Class.method; tests/test_architecture.py checks they exist.
    ====================================================================== */
 
-const SIM_NOTE = `The simulated units are not ECUs. [fn:sim.simulate_fleet] produces CCSDS space packets (the
-  telemetry format used by spacecraft) carrying temperature and current, and the pipeline decodes those.
-  The CAN, ISO-TP, UDS, SecOC and firmware modules are tested on their own with hand-built frames; nothing
-  in the simulator or [fn:pipeline.run_pipeline] calls them yet. Modules tagged <span class="tag branch">vehicle-network</span>
-  exist only on that branch so far.`;
+/* ======================================================================
+   System model (docs/system_model.json, embedded by the generator)
+   ====================================================================== */
 
-const LAYERS = [
-  { name: "Fleet", q: "What's failing across the fleet, how reliable is each unit, and is the record safe to load again?",
-    rows: [
-      { mod: "aggregate", fns: ["aggregate.summarize_events"], q: "Thousands of events: which problems matter most, and how many units do they hit?" },
-      { mod: "reliability", fns: ["reliability.fleet_mtbf", "reliability.reliability_stats"], q: "MTBF, MTTR and availability per unit, and MTBF pooled across the fleet." },
-      { mod: "store", fns: ["store.ingest_run", "store.fingerprint"], q: "Can an upload be retried or resumed without double-counting?" },
-      { mod: "backpressure", fns: ["backpressure.simulate_backpressure"], q: "When data arrives faster than it's processed, what gets dropped?" },
-    ] },
-  { name: "Vehicle / unit", q: "Is one unit's stream complete and in order, is the unit inside its limits, and is it still reporting?",
-    rows: [
-      { mod: "ordering", fns: ["ordering.dedupe", "ordering.reorder", "ordering.find_sequence_gaps"], q: "Remove duplicates, restore time order, count lost packets from the sequence counter." },
-      { mod: "limits", fns: ["limits.classify", "limits.detect_violations"], q: "Is a value out of limits for long enough to matter?" },
-      { mod: "reliability", fns: ["reliability.find_silences", "reliability.find_stale_sources"], q: "Has this unit gone quiet, now or at some point in the past?" },
-      { mod: "firmware", fns: ["firmware.verify_update"], q: "Is this firmware image signed, intact and not a rollback?" },
-    ] },
-  { name: "Network / transport", q: "Did a message cross the bus intact, on time and from the right sender?",
-    rows: [
-      { mod: "can_bus", fns: ["can_bus.BusMonitor", "can_bus.FaultConfinement"], q: "Is each CAN ID arriving on its period? Is this node error active, error passive or bus-off?" },
-      { mod: "isotp", fns: ["isotp.IsoTpReassembler", "isotp.segment", "isotp.build_flow_control"], q: "How does a message longer than one 8-byte frame cross the bus?" },
-      { mod: "uds", fns: ["uds.parse_uds_response", "uds.SecurityAccessServer"], q: "Did the ECU accept the request, refuse it, or ask for more time?" },
-      { mod: "diagnostics", fns: ["diagnostics.decode_dtc_status", "diagnostics.parse_read_dtc_by_status_mask", "diagnostics.format_dtc"], q: "Which fault codes are stored, and what state is each one in?" },
-      { mod: "secoc", fns: ["secoc.SecOcSender", "secoc.SecOcReceiver"], q: "Did this frame come from who it says, and is it fresh rather than replayed?" },
-    ] },
-  { name: "Frame / bits", q: "Where does each packet or signal start and end, and were the bytes corrupted?",
-    rows: [
-      { mod: "decode", fns: ["decode.split_packets", "decode.decode_ccsds_packet", "decode.decode_can_signal", "decode.can_fd_dlc_to_len"], q: "Frame a byte stream by its length field; pull Intel or Motorola signals out of a CAN payload; map FD DLC codes to lengths." },
-      { mod: "crc", fns: ["crc.crc8_sae_j1850", "crc.crc16_ccitt", "crc.verify_crc8"], q: "Were these bytes corrupted in transit? (Accidents only: a CRC doesn't stop tampering.)" },
-    ] },
-  { name: "Wiring and simulation", q: "What runs the stages, and where does the test data come from?",
-    rows: [
-      { mod: "pipeline", fns: ["pipeline.run_pipeline", "pipeline.to_reading", "pipeline.format_report"], q: "Calls every stage in order and builds the report." },
-      { mod: "__main__", fns: ["__main__.main"], q: "python -m fleetwatch: simulate, run, print." },
-      { mod: "models", fns: ["models.Reading", "models.Event"], q: "The records passed between stages." },
-      { mod: "sim", fns: ["sim.simulate_fleet"], q: "Seeded fake fleet with loss, duplicates, late packets, one silent unit and one hot unit." },
-    ] },
-];
+const SM = D.system_model, GRID = SM.grid, LV = SM.levels;
+const FAULT_BY_ID = Object.fromEntries(SM.faults.map(f => [f.id, f]));
+const LEVEL_OF = {};
+for (const [lv, mods] of Object.entries(SM.module_levels)) mods.forEach(m => LEVEL_OF[m] = lv);
+const STACK = ["l0", "l1", "l2", "l3", "l4", "l5"];
+const STACK_NAME = { l0: "Context", l1: "Pipeline", l2: "Vehicle", l3: "ECU", l4: "Wire", l5: "Code" };
+const LEVEL_FILL = { l0: "#f3f5f8", l1: "#e3ecf8", l2: "#d0e0f3", l3: "#bcd3ee", l4: "#a6c3e8" };
+const stackOf = id => id === "l1-walk" ? "l1" : id.startsWith("l4") ? "l4" : id;
+const CHAR_W = 7.2;
+
+/* {path.to.value} in model text is filled from the generated data; `*` maps over an array. */
+function pyStr(v) { return v === true ? "True" : v === false ? "False" : String(v); }
+function tpl(s) {
+  return String(s).replace(/\{([\w.*]+)\}/g, (_, p) => {
+    let v = D;
+    const parts = p.split(".");
+    for (let i = 0; i < parts.length; i++) {
+      if (parts[i] === "*") { const rest = parts.slice(i + 1); return v.map(x => pyStr(rest.reduce((a, k) => a[k], x))).join(", "); }
+      v = v[parts[i]];
+    }
+    return pyStr(v);
+  });
+}
+function statLines(b) {
+  const out = [];
+  for (const s of b.stat || []) {
+    if (s === "@codes") D.fleet_run.events_by_code.slice(0, 4).forEach(c => out.push(`${c.code} ${c.count}`));
+    else out.push(tpl(s));
+  }
+  return out;
+}
+const isMonoText = t => /^[a-z_]+(\.[A-Za-z_]+)+(\(\))?$/.test(t) || /^[a-z]+_[a-z_]+$/.test(t);
+const pyImpls = o => (o.impl || []).filter(i => i.lang === "py");
+function isBranchOnly(o) {
+  const py = pyImpls(o);
+  return py.length > 0 && py.every(i => BRANCH.has(i.ref.split(".")[0]));
+}
+function pillsOf(b) {
+  const p = [];
+  if (b.kind === "planned") p.push(["plan", "planned"]);
+  if (b.sim) p.push(["sim", "sim"]); else if (pyImpls(b).length) p.push(["py", "py"]);
+  return p;
+}
+const pillW = t => Math.round(t.length * 6.2 + 12);
+
+/* ---------------------------------------------------------------- route */
+
+function parseHash() {
+  const m = location.hash.slice(1).match(/^([^+/]*)(?:\+([^/]*))?(?:\/(.*))?$/) || [];
+  const legacy = { layers: "l0", code: "l5", walk: "l1-walk", can: "l4" };
+  let view = m[1] || "l0";
+  view = legacy[view] || view;
+  if (!LV[view]) view = "l0";
+  const ov = FAULT_BY_ID[m[2]] ? m[2] : "";
+  return { view, ov, item: m[3] || "" };
+}
+let R = { view: "l0", ov: "", item: "" };
+const hashFor = (view, ov = R.ov, item = "") => "#" + view + (ov ? "+" + ov : "") + (item ? "/" + item : "");
+const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+let enterFrom = null;  // {level, box} we just zoomed out of
+let pendingSelect = null;
+
+function go(view, { item = "", from = null } = {}) {
+  if (from) enterFrom = from;
+  const h = hashFor(view, R.ov, item);
+  if (location.hash === h) render(); else location.hash = h;
+}
+window.addEventListener("hashchange", render);
+
+function chain(id) {
+  const out = [];
+  for (let l = id; l; l = LV[l].parent && LV[l].parent.level) out.unshift(l);
+  return out;
+}
+function renderCrumbs() {
+  const c = chain(R.view);
+  $("#crumbs").innerHTML = c.map((id, i) => i === c.length - 1
+    ? `<span class="here" aria-current="page">${esc(LV[id].crumb)}</span>`
+    : `<a href="${hashFor(id)}">${esc(LV[id].crumb)}</a><span class="sep">›</span>`).join("");
+}
+
+function findItem(levelId, id) {
+  const L = LV[levelId];
+  return [...(L.boxes || []), ...(L.edges || []), ...(L.messages || []), ...(L.elements || [])].find(x => x.id === id) || null;
+}
+function itemName(it) { return it ? tpl(it.name || it.label || it.id) : ""; }
+
+function renderMinimap() {
+  const cur = stackOf(R.view), P = LV[R.view].parent;
+  let from = "";
+  if (P) { const it = P.box && findItem(P.level, P.box); from = `<span class="from">from: <b>${esc(it ? itemName(it) : LV[P.level].crumb)}</b></span>`; }
+  const html = `<span>You are at</span>` + STACK.filter(l => LV[l]).map(l => `<a href="${hashFor(l)}" class="${l === cur ? "cur" : ""}" title="${esc(STACK_NAME[l])}"${l === cur ? ' aria-current="true"' : ""}>${l.toUpperCase()}</a>`).join("") + from;
+  document.querySelectorAll(".mm").forEach(m => m.innerHTML = html);
+}
+
+/* ---------------------------------------------------------------- overlay */
+
+function ovSteps(levelId) {
+  const f = FAULT_BY_ID[R.ov];
+  if (!f) return [];
+  return f.steps.map((s, i) => ({ ...s, n: i + 1 })).filter(s => s.level === levelId);
+}
+const stepFor = (levelId, id) => ovSteps(levelId).filter(s => s.target === id);
+/* Model text: fill {templates}, escape, then turn module.function names that exist into links. */
+function mt(text) {
+  const h = esc(tpl(text)).replace(/\b([a-z_]+(?:\.[A-Za-z_]\w*){1,2})\b/g, (m, r) => resolve(r) ? refLink(r) : m);
+  return rich(h);
+}
+const noGap = t => t.replace(/^GAP: (.)/, (_, c) => c.toUpperCase());
+function stepHtml(s) {
+  return `<div class="ovstep${s.gap ? " gap" : ""}"><b>${s.gap ? "Gap" : "Step"} ${s.n} of ${FAULT_BY_ID[R.ov].steps.length}${s.gap ? " (the path breaks here)" : ""}.</b> ${mt(noGap(s.text))}${s.impl ? `<div class="refs" style="margin:4px 0 0">${s.impl.map(i => refLink(i.ref)).join("")}</div>` : ""}</div>`;
+}
+function pathListHtml(here) {
+  const f = FAULT_BY_ID[R.ov];
+  return `<ol class="path">${f.steps.map((s, i) => `<li class="${s.gap ? "gap" : ""}${s.level === here ? " here" : ""}"><a href="${hashFor(s.level, R.ov, s.target)}">${s.gap ? "Gap: " : ""}${esc(stepTarget(s))}</a> <span class="lv">${esc(LV[s.level].crumb)}</span><br>${mt(noGap(s.text))}${s.impl ? `<span class="refs" style="margin:2px 0 0;display:flex">${s.impl.map(i => refLink(i.ref)).join("")}</span>` : ""}</li>`).join("")}</ol>`;
+}
+function stepTarget(s) { const it = findItem(s.level, s.target); return it ? itemName(it) : s.target; }
+
+function renderOverlayUi() {
+  const sel = $("#overlay");
+  if (!sel.options.length) {
+    sel.innerHTML = `<option value="">None</option>` + SM.faults.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join("");
+    sel.addEventListener("change", () => { R.ov = sel.value; history.replaceState(null, "", hashFor(R.view, R.ov, R.item)); render(); });
+  }
+  sel.value = R.ov;
+  $("#ovsel").hidden = !SM.faults.length;
+  $("#ovsel").classList.toggle("on", !!R.ov);
+  const f = FAULT_BY_ID[R.ov];
+  const nar = $("#ov-narrow");
+  nar.classList.toggle("on", !!f);
+  nar.innerHTML = f ? `<b>Fault overlay: ${esc(f.name)}.</b> ${esc(f.summary)}${pathListHtml(R.view)}` : "";
+  for (const id of ["d", "code", "walk", "can"]) {
+    const b = $("#banner-" + id);
+    const mine = f ? ovSteps(R.view) : [];
+    b.classList.toggle("on", !!f);
+    b.innerHTML = f ? `<b>Fault overlay: ${esc(f.name)}.</b> ${esc(f.summary)} ${mine.length ? `Steps on this view: ${mine.map(s => s.n).join(", ")}.` : `No step of this path is drawn on this view; the numbered path is in the detail panel on the levels that have one.`}` : "";
+  }
+}
+
+/* ---------------------------------------------------------------- shared bits */
+
+function implHtml(o) {
+  const py = pyImpls(o), cpp = (o.impl || []).filter(i => i.lang === "cpp");
+  let h = "";
+  if (py.length) h += `<ul class="impl">${py.map(i => `<li>${refLink(i.ref)}</li>`).join("")}</ul>`;
+  if (cpp.length) h += `<ul class="impl">${cpp.map(i => `<li><code>${esc(i.file)}</code> <code>${esc(i.symbol || "")}</code> <span class="muted small">(C++)</span></li>`).join("")}</ul>`;
+  const planned = o.kind === "planned";
+  if (!py.length && !cpp.length) return planned
+    ? `<p class="grey-text">Planned in the SIL harness (sil branch). Nothing implements it yet.</p>`
+    : `<p class="grey-text">Concept only, not implemented.</p>`;
+  if (planned) h += `<p class="grey-text small">The box itself is planned in the SIL harness (sil branch); the Python above models only part of it.</p>`;
+  else if (o.kind === "concept") h += `<p class="grey-text small">Only that part is implemented; the rest is concept only.</p>`;
+  if (o.sim) h += `<p class="grey-text small">Simulated: this code fakes the real thing.</p>`;
+  return h;
+}
+function chipsHtml(o) {
+  const c = [];
+  if (o.kind === "real") c.push(o.sim ? `<span class="chip">simulated by real code</span>` : `<span class="chip">real code</span>`);
+  if (o.kind === "concept") c.push(`<span class="chip grey">concept only</span>`);
+  if (o.kind === "planned") c.push(`<span class="chip grey">planned, SIL harness</span>`);
+  if (isBranchOnly(o)) c.push(`<span class="chip dash" title="Not on main yet">only on vehicle-network</span>`);
+  return `<div class="chips">${c.join("")}</div>`;
+}
+function itemDetail(levelId, it, kindLabel) {
+  const L = LV[levelId], P = L.parent;
+  const child = it.child;
+  const f = FAULT_BY_ID[R.ov];
+  const steps = f ? stepFor(levelId, it.id) : [];
+  return `<h2>${esc(itemName(it))}</h2>${chipsHtml(it)}
+    <p>${mt(it.what)}</p>
+    <h3>Implemented in</h3>${implHtml(it)}
+    <h3>What can go wrong, and how fleetwatch detects it</h3><p>${mt(it.can_go_wrong || "Nothing is detected here.")}</p>
+    ${steps.map(stepHtml).join("")}
+    <div class="btnrow">${child ? `<button class="btn primary" data-zin="${child}" data-from="${it.id}">Zoom in</button>` : ""}${P ? `<button class="btn" data-zout="1">Zoom out</button>` : ""}</div>
+    ${child ? `<p class="small muted" style="margin-top:8px">Click the box again to zoom in.</p>` : ""}`;
+}
+function levelDefaultDetail(levelId) {
+  const L = LV[levelId], f = FAULT_BY_ID[R.ov];
+  let h = `<h2>${esc(L.crumb)}</h2><p class="muted">Click any box or arrow. The panel then says what it is, which code implements it, and what can go wrong there.</p>`;
+  if (f) h += `<h3>Fault path: ${esc(f.name)}</h3><p class="small muted">${esc(f.summary)}</p>${pathListHtml(levelId)}`;
+  else h += `<p class="small muted">Pick a fault in the header to trace where it starts, which function detects it, and where the path breaks.</p>`;
+  h += `<div class="btnrow">${L.parent ? `<button class="btn" data-zout="1">Zoom out</button>` : ""}${levelId === "l1" ? `<button class="btn primary" data-go="l1-walk">Follow one packet</button>` : ""}</div>`;
+  return h;
+}
+function legendHtml() {
+  return `<span><i></i>real code</span><span><i class="c"></i>grey: concept only / planned</span><span><i class="d"></i>dashed: only on vehicle-network</span><span><b>py</b>code implements part of it</span><span><b style="background:#fff;color:var(--accent-ink);border:1px solid var(--accent)">sim</b>simulated</span>`;
+}
+
+function headHtml(levelId) {
+  const L = LV[levelId];
+  const sub = levelId.startsWith("l4") ? `<div class="seg subnav" role="group" aria-label="Level 4 views">${[["l4", "CAN frame"], ["l4-uds", "UDS / ISO-TP"], ["l4-secoc", "SecOC"], ["l4-fault", "Fault confinement"]].map(([id, n]) => `<button type="button" data-go="${id}" aria-pressed="${id === levelId}">${n}</button>`).join("")}</div>` : "";
+  const walkBtn = levelId === "l1" ? `<p><button class="btn primary" data-go="l1-walk">Follow one packet</button></p>` : "";
+  const plain = !["diagram", "seq", "chart"].includes(L.type);
+  const out = plain ? `<div class="hdr-tools"><span class="mm"></span>${L.parent ? `<button class="btn" data-zout="1">Zoom out</button>` : ""}</div>` : "";
+  return `<div class="txt"><h1>${esc(L.title)}</h1>${L.intro ? `<p class="lede">${mt(L.intro)}</p>` : ""}${walkBtn}${sub}</div>${out}`;
+}
+
+document.addEventListener("click", e => {
+  const a = e.target.closest("a.ref, a.modlink");
+  if (a) {
+    e.preventDefault();
+    const r = a.dataset.mod ? { mod: a.dataset.mod } : resolve(a.dataset.ref);
+    if (!r) return;
+    pendingSelect = r;
+    go("l5");
+    return;
+  }
+  const zin = e.target.closest("[data-zin]");
+  if (zin) { zoomIn(zin.dataset.zin, zin.dataset.from); return; }
+  if (e.target.closest("[data-zout]")) { zoomOut(); return; }
+  const g = e.target.closest("[data-go]");
+  if (g) go(g.dataset.go);
+});
+
+/* ---------------------------------------------------------------- zoom */
+
+function zoomIn(child, fromId) {
+  const parent = R.view;
+  const el = fromId && document.querySelector(`#stage [data-id="${fromId}"]`);
+  const finish = () => go(child, { from: { level: parent, box: fromId } });
+  const svg = $("#stage svg.dg");
+  if (!el || !svg || reduced() || matchMedia("(max-width: 899px)").matches) return finish();
+  const s = svg.getBoundingClientRect(), b = el.getBoundingClientRect();
+  const k = Math.min(s.width / b.width, s.height / b.height) * 0.96;
+  const tx = s.width / 2 - k * (b.left + b.width / 2 - s.left), ty = s.height / 2 - k * (b.top + b.height / 2 - s.top);
+  svg.classList.add("anim");
+  svg.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
+  setTimeout(finish, 260);
+}
+function zoomOut() {
+  const P = LV[R.view].parent;
+  if (P) go(P.level, { from: { level: R.view, box: null, out: P.box } });
+}
+function playEnter() {
+  const f = enterFrom; enterFrom = null;
+  if (!f || !f.out || reduced()) return;
+  const svg = $("#stage svg.dg"), el = svg && document.querySelector(`#stage [data-id="${f.out}"]`);
+  if (!el) return;
+  const s = svg.getBoundingClientRect(), b = el.getBoundingClientRect();
+  const k = Math.min(s.width / b.width, s.height / b.height) * 0.96;
+  const tx = s.width / 2 - k * (b.left + b.width / 2 - s.left), ty = s.height / 2 - k * (b.top + b.height / 2 - s.top);
+  svg.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
+  svg.getBoundingClientRect();
+  svg.classList.add("anim");
+  svg.style.transform = "none";
+}
+
+/* ---------------------------------------------------------------- geometry shared with the tests */
+
+function boxRect(b) { return { x: b.x * GRID, y: b.y * GRID, w: b.w * GRID, h: b.h * GRID }; }
+function edgePts(e) { return e.route.map(([x, y]) => [x * GRID, y * GRID]); }
+function labelBox(e) {
+  const pts = edgePts(e);
+  let best = 0, bl = -1;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const l = Math.abs(pts[i + 1][0] - pts[i][0]) + Math.abs(pts[i + 1][1] - pts[i][1]);
+    if (l > bl) { bl = l; best = i; }
+  }
+  const [a, b] = [pts[best], pts[best + 1]];
+  const w = e.label.length * CHAR_W;
+  if (a[1] === b[1]) { const cx = (a[0] + b[0]) / 2; return { x: cx - w / 2, y: a[1] - 19, w, h: 14, tx: cx, ty: a[1] - 7, anchor: "middle", len: bl, horiz: true, mx: cx, my: a[1] }; }
+  const cy = (a[1] + b[1]) / 2, left = e.label_side === "left";
+  return { x: left ? a[0] - 8 - w : a[0] + 8, y: cy - 7, w, h: 14, tx: left ? a[0] - 8 : a[0] + 8, ty: cy + 4, anchor: left ? "end" : "start", len: bl, horiz: false, mx: a[0], my: cy };
+}
+
+/* ---------------------------------------------------------------- box / edge diagram */
+
+function boxSvg(b, levelId) {
+  const r = boxRect(b), cls = ["box", b.kind];
+  if (isBranchOnly(b)) cls.push("dashed");
+  if (R.item === b.id) cls.push("sel");
+  const st = stepFor(levelId, b.id);
+  if (st.length) cls.push(st.some(s => s.gap) ? "gap" : "ov");
+  else cls.push("dimmable");
+  const subs = (b.sub || []).map(tpl), stats = statLines(b);
+  let t = `<text class="nm" x="${r.x + 10}" y="${r.y + 22}">${esc(tpl(b.name))}</text>`;
+  subs.forEach((s, i) => t += `<text class="sb${isMonoText(s) ? " mono" : ""}" x="${r.x + 10}" y="${r.y + 38 + i * 15}">${esc(s)}</text>`);
+  stats.forEach((s, i) => t += `<text class="st" x="${r.x + 10}" y="${r.y + 38 + (subs.length + i) * 15}">${esc(s)}</text>`);
+  let px = r.x + r.w - 8, pills = "";
+  for (const [k, txt] of pillsOf(b).reverse()) {
+    const w = pillW(txt); px -= w;
+    pills += `<g class="pill ${k}"><rect x="${px}" y="${r.y - 8}" width="${w}" height="15" rx="7.5"/><text x="${px + w / 2}" y="${r.y + 3}">${txt}</text></g>`;
+    px -= 4;
+  }
+  if (b.child) { const w = pillW("zoom"); pills += `<g class="pill zoom"><rect x="${r.x + r.w - w - 8}" y="${r.y + r.h - 7}" width="${w}" height="15" rx="7.5"/><text x="${r.x + r.w - w / 2 - 8}" y="${r.y + r.h + 4}">zoom</text></g>`; }
+  let badge = "";
+  if (st.length) badge = st.map((s, i) => `<g class="stepn${s.gap ? " gap" : ""}"><circle cx="${r.x + 2 + i * 22}" cy="${r.y - 1}" r="10"/><text x="${r.x + 2 + i * 22}" y="${r.y + 3}">${s.n}</text></g>`).join("")
+    + (st.some(s => s.gap) ? `<g class="gappill"><rect x="${r.x + r.w / 2 - 20}" y="${r.y + r.h - 7}" width="40" height="15" rx="7.5"/><text x="${r.x + r.w / 2}" y="${r.y + r.h + 4}">GAP</text></g>` : "");
+  return `<g class="${cls.join(" ")}" data-id="${b.id}" tabindex="0" role="button" aria-label="${esc(tpl(b.name))}"><rect class="bx" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="9"/>${t}${pills}${badge}</g>`;
+}
+function edgeSvg(e, levelId) {
+  const pts = edgePts(e), st = stepFor(levelId, e.id);
+  const cls = ["edge", e.kind];
+  if (R.item === e.id) cls.push("sel");
+  if (st.length) cls.push(st.some(s => s.gap) ? "gap" : "ov"); else cls.push("dimmable");
+  const d = pts.map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join(" ");
+  const mk = e.kind === "real" ? "url(#ah)" : "url(#ahg)";
+  let lab = "";
+  if (e.label) { const lb = labelBox(e); lab = `<text class="el" x="${lb.tx}" y="${lb.ty}" text-anchor="${lb.anchor}">${esc(e.label)}</text>`; }
+  const badge = st.map((s, i) => `<g class="stepn${s.gap ? " gap" : ""}"><circle cx="${pts[0][0] + 12 + i * 22}" cy="${pts[0][1] - 14}" r="10"/><text x="${pts[0][0] + 12 + i * 22}" y="${pts[0][1] - 10}">${s.n}</text></g>`).join("");
+  let zoom = "";
+  if (e.child) {
+    const w = pillW("zoom"), lb = labelBox(e);
+    const x = lb.horiz ? lb.mx - w / 2 : (e.label_side === "left" ? lb.mx + 8 : lb.mx - 8 - w), y = lb.horiz ? lb.my + 7 : lb.my - 7;
+    zoom = `<g class="pill zoom"><rect x="${x}" y="${y}" width="${w}" height="15" rx="7.5"/><text x="${x + w / 2}" y="${y + 11}">zoom</text></g>`;
+  }
+  return `<g class="${cls.join(" ")}" data-id="${e.id}" tabindex="0" role="button" aria-label="${esc(e.label || e.id)}"><path class="ln" d="${d}" marker-end="${mk}"/><path class="hit" d="${d}"/>${lab}${badge}${zoom}</g>`;
+}
+const MARKERS = `<defs>
+  <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fa8"/></marker>
+  <marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9aa4b1"/></marker></defs>`;
+
+function diagramSvg(levelId) {
+  const L = LV[levelId], W = L.canvas.w * GRID, H = L.canvas.h * GRID;
+  const hasOv = !!R.ov && ovSteps(levelId).length > 0;
+  let s = `<svg class="dg${hasOv ? " hasov" : ""}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(L.title)}">${MARKERS}`;
+  (L.notes || []).forEach(n => s += `<text class="noted" x="${n.x * GRID}" y="${n.y * GRID}">${esc(tpl(n.text))}</text>`);
+  L.edges.forEach(e => s += edgeSvg(e, levelId));
+  L.boxes.forEach(b => s += boxSvg(b, levelId));
+  return s + `</svg>`;
+}
+
+/* ---------------------------------------------------------------- sequence diagrams */
+
+function msgGeom(L, m) {
+  const x = id => L.lifelines.find(l => l.id === id).x * GRID, y = m.y * GRID;
+  return { x1: x(m.from), x2: x(m.to), y, self: m.from === m.to };
+}
+function seqSvg(levelId) {
+  const L = LV[levelId], W = L.canvas.w * GRID, H = L.canvas.h * GRID;
+  const hasOv = !!R.ov && ovSteps(levelId).length > 0;
+  let s = `<svg class="dg${hasOv ? " hasov" : ""}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(L.title)}">${MARKERS}`;
+  for (const l of L.lifelines) {
+    const cx = l.x * GRID, w = l.w * GRID;
+    s += `<line class="lifeline" x1="${cx}" y1="64" x2="${cx}" y2="${H - 20}"/><g class="head ${l.kind}"><rect x="${cx - w / 2}" y="20" width="${w}" height="44" rx="9"/><text class="nm" x="${cx}" y="46">${esc(l.name)}</text></g>`;
+  }
+  for (const m of L.messages) {
+    const g = msgGeom(L, m), cls = ["msg", m.kind === "concept" ? "concept" : "real"];
+    const st = stepFor(levelId, m.id);
+    if (R.item === m.id) cls.push("sel");
+    cls.push(st.length ? (st.some(q => q.gap) ? "gap" : "ov") : "dimmable");
+    const mk = m.kind === "concept" ? "url(#ahg)" : "url(#ah)";
+    const fn = (m.fn || []).map((f, i) => `<text class="mf" x="${g.self ? g.x1 + 46 : (g.x1 + g.x2) / 2}" y="${g.y + (g.self ? 18 : 16) + i * 13}" text-anchor="${g.self ? "start" : "middle"}">${esc(f)}</text>`).join("");
+    let body, hit;
+    if (g.self) {
+      body = `<path class="ln" d="M${g.x1} ${g.y - 8} h36 v24 h-36" marker-end="${mk}"/><text class="ml" x="${g.x1 + 46}" y="${g.y + 2}">${esc(tpl(m.label))}</text>`;
+      hit = `<rect class="hit" x="${g.x1 - 4}" y="${g.y - 22}" width="${(L.lifelines[1].x - L.lifelines[0].x) * GRID * .75}" height="52"/>`;
+    } else {
+      const dir = g.x2 > g.x1 ? 1 : -1;
+      body = `<line class="ln" x1="${g.x1}" y1="${g.y}" x2="${g.x2 - dir * 2}" y2="${g.y}" marker-end="${mk}"/><text class="ml" x="${(g.x1 + g.x2) / 2}" y="${g.y - 8}" text-anchor="middle">${esc(tpl(m.label))}</text>`;
+      hit = `<rect class="hit" x="${Math.min(g.x1, g.x2)}" y="${g.y - 24}" width="${Math.abs(g.x2 - g.x1)}" height="48"/>`;
+    }
+    const badge = st.map((q, i) => `<g class="stepn${q.gap ? " gap" : ""}"><circle cx="${Math.min(g.x1, g.x2) + 14 + i * 22}" cy="${g.y - 24}" r="10"/><text x="${Math.min(g.x1, g.x2) + 14 + i * 22}" y="${g.y - 20}">${q.n}</text></g>`).join("");
+    s += `<g class="${cls.join(" ")}" data-id="${m.id}" tabindex="0" role="button" aria-label="${esc(tpl(m.label))}">${hit}${body}${fn}${badge}</g>`;
+  }
+  return s + `</svg>`;
+}
+
+/* ---------------------------------------------------------------- fault-confinement chart */
+
+function chartGeom() {
+  const T = D.fault_trace.trace, N = T.length - 1;
+  const x0 = 80, x1 = 740, yTop = 40, yBot = 340, tMax = 300;
+  return { T, N, x0, x1, yTop, yBot, tMax, X: i => x0 + (x1 - x0) * i / N, Y: v => yBot - (yBot - yTop) * v / tMax };
+}
+function faultSvg(levelId) {
+  const L = LV[levelId], W = L.canvas.w * GRID, H = L.canvas.h * GRID;
+  const g = chartGeom(), F = D.fault_trace, sel = R.item;
+  const hasOv = !!R.ov && ovSteps(levelId).length > 0;
+  const cls = id => { const st = stepFor(levelId, id); return (sel === id ? " sel" : "") + (st.length ? (st.some(q => q.gap) ? " gap" : " ov") : ""); };
+  const badge = (id, cx, cy) => stepFor(levelId, id).map((q, i) => `<g class="stepn${q.gap ? " gap" : ""}"><circle cx="${cx + i * 22}" cy="${cy}" r="10"/><text x="${cx + i * 22}" y="${cy + 4}">${q.n}</text></g>`).join("");
+  let s = `<svg class="dg${hasOv ? " hasov" : ""}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(L.title)}">`;
+  const pass = g.Y(F.passive_limit), off = g.Y(F.bus_off_limit);
+  s += `<g class="band${cls("f_active")}" data-id="f_active"><rect x="${g.x0}" y="${pass}" width="${g.x1 - g.x0}" height="${g.yBot - pass}" fill="#fff"/></g>`;
+  s += `<g class="band${cls("f_passive")}" data-id="f_passive"><rect x="${g.x0}" y="${off}" width="${g.x1 - g.x0}" height="${pass - off}" fill="#f0f2f5"/></g>`;
+  s += `<g class="band${cls("f_busoff")}" data-id="f_busoff"><rect x="${g.x0}" y="${g.yTop}" width="${g.x1 - g.x0}" height="${off - g.yTop}" fill="#e4e8ed"/></g>`;
+  for (const v of [0, 64, 128, 192, 256]) s += `<line class="grid" x1="${g.x0}" x2="${g.x1}" y1="${g.Y(v)}" y2="${g.Y(v)}"/><text class="tl" x="${g.x0 - 8}" y="${g.Y(v) + 4}" text-anchor="end">${v}</text>`;
+  s += `<line class="thr" x1="${g.x0}" x2="${g.x1}" y1="${pass}" y2="${pass}"/><line class="thr" x1="${g.x0}" x2="${g.x1}" y1="${off}" y2="${off}"/>`;
+  s += `<text class="tl" x="${g.x1 + 10}" y="${(g.yBot + pass) / 2 + 4}">error active</text><text class="tl" x="${g.x1 + 10}" y="${(g.yBot + pass) / 2 + 18}">TEC below 128</text>`;
+  s += `<text class="tl" x="${g.x1 + 10}" y="${(pass + off) / 2 + 4}">error passive</text><text class="tl" x="${g.x1 + 10}" y="${(pass + off) / 2 + 18}">TEC 128 to 255</text>`;
+  s += `<text class="tl" x="${g.x1 + 10}" y="${(off + g.yTop) / 2 + 4}">bus-off</text><text class="tl" x="${g.x1 + 10}" y="${(off + g.yTop) / 2 + 18}">TEC above 255</text>`;
+  s += `<line class="ax" x1="${g.x0}" x2="${g.x0}" y1="${g.yTop}" y2="${g.yBot}"/><line class="ax" x1="${g.x0}" x2="${g.x1}" y1="${g.yBot}" y2="${g.yBot}"/>`;
+  s += `<text class="tl" x="${g.x0 - 8}" y="${g.yTop - 14}" text-anchor="end">TEC</text><text class="tl" x="${(g.x0 + g.x1) / 2}" y="${g.yBot + 60}" text-anchor="middle">event number (each event is one call on FaultConfinement)</text>`;
+  let path = "";
+  g.T.forEach((p, i) => path += (i ? "L" : "M") + g.X(i) + " " + g.Y(p.tec) + " ");
+  s += `<path class="tec" d="${path}"/>`;
+  // event strip under the axis
+  g.T.forEach((p, i) => {
+    const fill = p.event.startsWith("tx_error") ? (p.event.includes("ignored") ? "#d9dde3" : "#1f5fa8") : p.event.startsWith("tx_success") ? "#9bbbe3" : p.event === "start" ? "#fff" : "#4b5360";
+    s += `<rect x="${g.X(i) - 6}" y="${g.yBot + 10}" width="12" height="12" rx="2" fill="${fill}" stroke="#8b95a3" stroke-width=".6"><title>${i}: ${esc(p.event)}, TEC ${p.tec}, ${p.state}</title></rect>`;
+    if (i % 5 === 0) s += `<text class="tl" x="${g.X(i)}" y="${g.yBot + 40}" text-anchor="middle">${i}</text>`;
+  });
+  s += `<g class="tl"><rect x="${g.x0}" y="${g.yBot + 80}" width="12" height="12" rx="2" fill="#1f5fa8"/><text class="tl" x="${g.x0 + 18}" y="${g.yBot + 90}">tx_error (+8)</text><rect x="${g.x0 + 130}" y="${g.yBot + 80}" width="12" height="12" rx="2" fill="#9bbbe3"/><text class="tl" x="${g.x0 + 148}" y="${g.yBot + 90}">tx_success (-1)</text><rect x="${g.x0 + 270}" y="${g.yBot + 80}" width="12" height="12" rx="2" fill="#d9dde3"/><text class="tl" x="${g.x0 + 288}" y="${g.yBot + 90}">ignored while bus-off</text><rect x="${g.x0 + 450}" y="${g.yBot + 80}" width="12" height="12" rx="2" fill="#4b5360"/><text class="tl" x="${g.x0 + 468}" y="${g.yBot + 90}">recover / recessive sequences</text></g>`;
+  // transition markers
+  const tr = Object.fromEntries(F.transitions.map(t => [t.new, t]));
+  const mark = (id, t, label, dx, dy, anchor) => {
+    const p = g.T[t.step], cx = g.X(t.step), cy = g.Y(p.tec);
+    return `<g data-id="${id}"><circle class="mk${cls(id)}" cx="${cx}" cy="${cy}" r="7"/><text class="tl" style="fill:#1a1f26;font-weight:600" x="${cx + dx}" y="${cy + dy}" text-anchor="${anchor}">${esc(label)}</text>${badge(id, cx - 4, cy - 20)}</g>`;
+  };
+  s += mark("f_passive", tr.error_passive, `TEC ${g.T[tr.error_passive.step].tec}: error passive`, -12, -10, "end");
+  s += mark("f_busoff", tr.bus_off, `TEC ${g.T[tr.bus_off.step].tec}: bus-off`, -12, -10, "end");
+  s += mark("f_recover", tr.error_active && F.transitions.find(t => t.old === "bus_off"), `recovered: TEC 0`, 12, -12, "start");
+  const ig = g.T.findIndex(p => p.event.includes("ignored"));
+  s += `<g data-id="f_ignored" class="band${cls("f_ignored")}" style="cursor:pointer"><rect x="${g.X(ig) - 8}" y="${g.yBot + 6}" width="${g.X(ig + 3) - g.X(ig) + 16}" height="20" fill="transparent" stroke="#4b5360" stroke-width="1.2" rx="4"/></g>${badge("f_ignored", g.X(ig) - 2, g.yBot + 30)}`;
+  s += `<text class="tl" x="${g.X(ig + 3) + 16}" y="${g.yBot + 106}" text-anchor="end">bus-off: error events ignored, recover() too early, then 128 recessive sequences</text>`;
+  return s + `</svg>`;
+}
+
+/* ---------------------------------------------------------------- narrow lists */
+
+function narrowItemHtml(levelId, it) {
+  const kind = it.kind || "concept";
+  const L = LV[levelId];
+  const steps = R.ov ? stepFor(levelId, it.id) : [];
+  const name = it.from && it.to && !it.messages ? itemName(it) : itemName(it);
+  return `<article class="panel nitem ${kind === "real" ? "" : "concept"}${isBranchOnly(it) ? " dash" : ""}">
+    <h2>${esc(name)}</h2>${chipsHtml(it.kind ? it : { ...it, kind: "real" })}
+    <p>${mt(it.what)}</p>
+    <div class="lab">Implemented in</div>${implHtml(it.kind ? it : { ...it, kind: it.impl && it.impl.length ? "real" : "concept" })}
+    <div class="lab">What can go wrong</div><p>${mt(it.can_go_wrong || "Nothing is detected here.")}</p>
+    ${steps.map(stepHtml).join("")}
+    ${it.child ? `<button class="btn primary" data-go="${it.child}">Zoom in</button>` : ""}</article>`;
+}
+function renderNarrow(levelId) {
+  const L = LV[levelId];
+  const all = [...(L.boxes || []), ...(L.edges || []), ...(L.messages || []), ...(L.elements || [])];
+  const byId = Object.fromEntries(all.map(i => [i.id, i]));
+  let h = `<p class="muted small" style="margin:0 0 12px">Below 900 px the diagrams are hidden; this is the same level as a list. Use a wider window for the picture.</p>`;
+  h += L.narrow_order.map(id => narrowItemHtml(levelId, byId[id])).join("");
+  if (levelId === "l4-fault") h += `<article class="panel nitem"><h2>Recorded trace</h2><p class="small">${D.fault_trace.transitions.map(t => `step ${t.step}: ${esc(t.old)} → ${esc(t.new)}`).join("; ")}.</p></article>`;
+  $("#nlist").innerHTML = h;
+}
+
+/* ---------------------------------------------------------------- render */
+
+const VIEW_OF = { diagram: "view-diagram", seq: "view-diagram", chart: "view-diagram", strip: "view-can", walk: "view-walk", code: "view-code" };
+function render() {
+  R = parseHash();
+  const L = LV[R.view], type = L.type;
+  if (location.hash === "" ) history.replaceState(null, "", "#l0");
+  document.querySelectorAll("main > section.view").forEach(s => s.hidden = s.id !== VIEW_OF[type]);
+  renderCrumbs();
+  renderOverlayUi();
+  renderMinimap();
+  for (const [id, name] of [["d", "diagram"], ["code", "code"], ["walk", "walk"], ["can", "can"]]) { /* heads */ }
+  const headFor = { diagram: "#head-d", seq: "#head-d", chart: "#head-d", strip: "#head-can", walk: "#head-walk", code: "#head-code" }[type];
+  $(headFor).innerHTML = headHtml(R.view);
+  document.title = `${L.crumb} | fleetwatch architecture`;
+  if (["diagram", "seq", "chart"].includes(type)) {
+    $("#legend").innerHTML = type === "diagram" ? legendHtml() : `<span><i></i>real code</span><span><i class="c"></i>grey: concept only</span>`;
+    $("#stage").innerHTML = type === "diagram" ? diagramSvg(R.view) : type === "seq" ? seqSvg(R.view) : faultSvg(R.view);
+    bindStage();
+    const it = R.item && findItem(R.view, R.item);
+    $("#detail").innerHTML = it ? itemDetail(R.view, it) : levelDefaultDetail(R.view);
+    renderNarrow(R.view);
+    playEnter();
+  } else if (type === "strip") {
+    renderCanNarrow();
+  } else if (type === "code") {
+    $("#lvl-legend").innerHTML = Object.keys(LEVEL_FILL).map(l => `<span><i class="lvl-sw" style="background:${LEVEL_FILL[l]}"></i>${l.toUpperCase()}</span>`).join("");
+    renderCodeList();
+    if (pendingSelect) { selectModule(pendingSelect.mod, pendingSelect.sym); pendingSelect = null; }
+    else if (!selected) renderOverview();
+    renderMap();
+  }
+  window.scrollTo(0, 0);
+}
+
+function bindStage() {
+  const st = $("#stage");
+  st.querySelectorAll("[data-id]").forEach(el => {
+    const act = () => {
+      const id = el.dataset.id, it = findItem(R.view, id);
+      if (!it) return;
+      if (R.item === id && it.child) { zoomIn(it.child, id); return; }
+      R.item = id;
+      history.replaceState(null, "", hashFor(R.view, R.ov, id));
+      $("#stage").innerHTML = LV[R.view].type === "diagram" ? diagramSvg(R.view) : LV[R.view].type === "seq" ? seqSvg(R.view) : faultSvg(R.view);
+      bindStage();
+      $("#detail").innerHTML = itemDetail(R.view, it);
+    };
+    el.addEventListener("click", act);
+    el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); act(); } });
+  });
+  st.addEventListener("click", e => { if (!e.target.closest("[data-id]") && R.item) { R.item = ""; history.replaceState(null, "", hashFor(R.view, R.ov)); $("#stage").innerHTML = LV[R.view].type === "diagram" ? diagramSvg(R.view) : LV[R.view].type === "seq" ? seqSvg(R.view) : faultSvg(R.view); bindStage(); $("#detail").innerHTML = levelDefaultDetail(R.view); } }, { once: true });
+}
+
+function renderCanNarrow() {
+  $("#can-list").innerHTML = `<p class="muted small" style="margin:0 0 12px">Below 900 px the frame strip is hidden; these are its fields in order. Use a wider window for the picture.</p>` +
+    frameFields().map(f => { const c = CAN_FIELDS[f.k]; return `<article class="panel nitem ${c.hw ? "concept" : ""}"><h2>${esc(c.name)}</h2><p>${rich(c.text.replace(/\s+/g, " "))}</p>
+      <div class="lab">Implemented in</div>${c.reads && c.reads.length ? `<ul class="impl">${c.reads.map(r => `<li>${refLink(r)}</li>`).join("")}</ul>` : c.hw ? `<p class="grey-text">Handled by the CAN controller hardware; not implemented in fleetwatch.</p>` : `<p class="grey-text">Concept only, not implemented.</p>`}</article>`; }).join("");
+}
+function renderCodeList() {
+  const by = {};
+  Object.keys(D.modules).forEach(m => (by[LEVEL_OF[m]] ||= []).push(m));
+  $("#code-list").innerHTML = Object.keys(LEVEL_FILL).filter(l => by[l]).map(l => `<h3><span class="lvl-sw" style="background:${LEVEL_FILL[l]}"></span>${l.toUpperCase()} ${esc(LV[l].crumb)}</h3>` +
+    by[l].map(m => `<button type="button" class="panel nitem" data-modsel="${m}" style="display:block;width:100%;text-align:left;font:inherit;cursor:pointer"><b class="mono">${esc(D.modules[m].file.replace("fleetwatch/", ""))}</b>${tags(m)}<br><span class="muted">${esc(D.modules[m].doc)}</span></button>`).join("")).join("");
+  $("#code-list").querySelectorAll("[data-modsel]").forEach(b => b.addEventListener("click", () => { selectModule(b.dataset.modsel); $("#mod-detail").scrollIntoView(); }));
+}
+
 
 const WALK_LEDE = `One packet, unit-101 sequence 412, from bytes to a database row. The stream is small and fixed: it's built
   with the simulator's encoder and payload format, then run through the real stage functions by
@@ -2854,6 +4268,7 @@ const DATA_USAGES = [
    Helpers
    ====================================================================== */
 
+
 const $ = (s, el = document) => el.querySelector(s);
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
@@ -2870,9 +4285,9 @@ function resolve(ref) {
 }
 function refLink(ref) {
   const ok = resolve(ref);
-  return `<a class="ref${ok ? "" : " broken"}" data-ref="${esc(ref)}" href="#code" title="${ok ? "Open in code map" : "Not found in the code"}">${esc(ref)}</a>`;
+  return `<a class="ref${ok ? "" : " broken"}" data-ref="${esc(ref)}" href="#l5" title="${ok ? "Open in code map" : "Not found in the code"}">${esc(ref)}</a>`;
 }
-function modLink(mod) { return `<a class="modlink" data-mod="${esc(mod)}" href="#code">${esc(D.modules[mod] ? D.modules[mod].file.replace("fleetwatch/", "") : mod)}</a>`; }
+function modLink(mod) { return `<a class="modlink" data-mod="${esc(mod)}" href="#l5">${esc(D.modules[mod] ? D.modules[mod].file.replace("fleetwatch/", "") : mod)}</a>`; }
 // Hand-written text: [fn:x.y] becomes a link. Text may contain trusted inline HTML (it's authored above).
 function rich(text) { return text.replace(/\[fn:([A-Za-z_][\w.]*)\]/g, (_, r) => refLink(r)); }
 
@@ -2905,51 +4320,7 @@ function tags(mod) {
    Tabs
    ====================================================================== */
 
-const VIEWS = ["layers", "code", "walk", "can"];
-function show(view) {
-  if (!VIEWS.includes(view)) view = "layers";
-  for (const v of VIEWS) {
-    $(`#view-${v}`).hidden = v !== view;
-    $(`#tab-${v}`).setAttribute("aria-selected", String(v === view));
-  }
-  if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
-}
-document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("click", () => show(b.dataset.view)));
-window.addEventListener("hashchange", () => show(location.hash.slice(1)));
 
-document.addEventListener("click", e => {
-  const a = e.target.closest("a.ref, a.modlink");
-  if (!a) return;
-  e.preventDefault();
-  if (a.dataset.mod) { selectModule(a.dataset.mod); show("code"); return; }
-  const r = resolve(a.dataset.ref);
-  if (!r) return;
-  selectModule(r.mod, r.sym);
-  show("code");
-});
-
-/* ======================================================================
-   Layers
-   ====================================================================== */
-
-function renderLayers() {
-  $("#sim-note").innerHTML = rich(SIM_NOTE);
-  $("#layer-list").innerHTML = LAYERS.map(L => `
-    <section class="panel layer">
-      <div class="layer-head"><div class="layer-name">${esc(L.name)}</div><div class="layer-q">${esc(L.q)}</div></div>
-      <div class="layer-rows">${L.rows.map(r => `
-        <div class="lrow">
-          <div class="file">${modLink(r.mod)}<span>${tags(r.mod)}</span></div>
-          <div class="fns">${r.fns.map(refLink).join("")}</div>
-          <div class="q">${esc(r.q)}</div>
-        </div>`).join("")}
-      </div>
-    </section>`).join("");
-}
-
-/* ======================================================================
-   Code map
-   ====================================================================== */
 
 const W = 152, H = 50, ROW = 70, PAD = 24;
 const colW = () => mode === "flow" ? 250 : 190;
@@ -2959,11 +4330,12 @@ function layout() {
   const mods = Object.keys(D.modules);
   const imp = [];
   for (const m of mods) for (const t of Object.keys(D.modules[m].imports)) if (D.modules[t]) imp.push([m, t]);
-  const E = mode === "imp" ? imp : D.flow.map(e => [e.from, e.to]);
-  const onGraph = new Set(E.flat());
+  const E = mode === "flow" ? D.flow.map(e => [e.from, e.to]) : imp;
+  const onGraph = mode === "lvl" ? new Set(mods) : new Set(E.flat());
   const connected = mods.filter(m => onGraph.has(m));
   const loose = mods.filter(m => !onGraph.has(m)).sort();
   const rank = {};
+  if (mode === "lvl") mods.forEach(m => rank[m] = STACK.indexOf(LEVEL_OF[m]));
   const r = (m, depth = 0) => {
     if (rank[m] != null) return rank[m];
     if (depth > 50) return 0;
@@ -3028,10 +4400,10 @@ function renderMap() {
     <marker id="ah-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fa8"/></marker>
   </defs>`;
   const touches = (a, b) => !selected || a === selected || b === selected;
-  const looseLabel = mode === "imp" ? "Not imported by anything in the package. Each is exercised by its own test file."
+  const looseLabel = mode !== "flow" ? "Not imported by anything in the package. Each is exercised by its own test file."
                                      : "Not on the data path through run_pipeline.";
   if (L.loose.length) out += `<text class="grp-label" x="${PAD}" y="${L.looseTop - 14}">${looseLabel}</text>`;
-  if (mode === "imp") for (const [a, b] of L.imp) {
+  if (mode !== "flow") for (const [a, b] of L.imp) {
     const p = edgePath(a, b);
     out += `<path class="edge imp${touches(a, b) ? "" : " faded"}" d="${p.d}" marker-end="url(#ah-imp)"><title>${a} imports ${b}: ${D.modules[a].imports[b].join(", ")}</title></path>`;
   }
@@ -3050,8 +4422,10 @@ function renderMap() {
     const d = D.modules[m];
     const nf = d.symbols.filter(s => s.kind === "function").length, nc = d.symbols.filter(s => s.kind === "class").length;
     const sub = [nf && `${nf} function${nf > 1 ? "s" : ""}`, nc && `${nc} class${nc > 1 ? "es" : ""}`].filter(Boolean).join(" · ") || "entry point";
-    out += `<g class="node${BRANCH.has(m) ? " branch" : ""}${m === selected ? " sel" : ""}" data-mod="${m}" tabindex="0" role="button" aria-label="${m}.py">
-      <rect x="${p.x}" y="${p.y}" width="${W}" height="${H}" rx="6"/>
+    const lv = LEVEL_OF[m];
+    out += `<g class="node${BRANCH.has(m) ? " branch" : ""}${m === selected ? " sel" : ""}" data-mod="${m}" tabindex="0" role="button" aria-label="${m}.py, level ${lv}">
+      <rect x="${p.x}" y="${p.y}" width="${W}" height="${H}" rx="6"${m === selected ? "" : ` style="fill:${LEVEL_FILL[lv]}"`}/>
+      <text class="lv" x="${p.x + W - 10}" y="${p.y + 38}" text-anchor="end">${lv.toUpperCase()}</text>
       <text class="nm" x="${p.x + 12}" y="${p.y + 21}">${esc(m)}.py</text>
       <text class="sub" x="${p.x + 12}" y="${p.y + 38}">${sub}</text></g>`;
   }
@@ -3343,19 +4717,21 @@ function setMode(m) {
   mode = m;
   $("#mode-imp").setAttribute("aria-pressed", String(m === "imp"));
   $("#mode-flow").setAttribute("aria-pressed", String(m === "flow"));
-  $("#mode-hint").textContent = m === "imp" ? "Grey arrow: importer → imported." : "Blue arrow: what one stage hands to the next.";
+  $("#mode-lvl").setAttribute("aria-pressed", String(m === "lvl"));
+  $("#mode-hint").textContent = m === "flow" ? "Blue arrow: what one stage hands to the next." : m === "lvl" ? "One column per level; grey arrow: importer → imported." : "Grey arrow: importer → imported.";
   renderMap();
 }
 $("#mode-imp").addEventListener("click", () => setMode("imp"));
 $("#mode-flow").addEventListener("click", () => setMode("flow"));
+$("#mode-lvl").addEventListener("click", () => setMode("lvl"));
 $("#map").addEventListener("click", e => { if (!e.target.closest(".node")) { selected = null; renderMap(); renderOverview(); } });
 $("#walk-lede").textContent = WALK_LEDE.replace(/\s+/g, " ");
-renderLayers();
 setMode("imp");
 renderOverview();
 goStep(0);
 renderDlcSelect(); renderStrip(); renderField();
-show(location.hash.slice(1) || "layers");
+render();
+</script>
 </script>
 </body>
 </html>

@@ -5,7 +5,7 @@ Design notes: docs/DESIGN.md#16-dbc-as-the-single-source-of-truth
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .decode import decode_can_signal
 
@@ -15,6 +15,8 @@ _SG = re.compile(
     r"\(\s*([^,\s]+)\s*,\s*([^)\s]+)\s*\)\s*"
     r"\[\s*([^|\s]+)\s*\|\s*([^\]\s]+)\s*\]\s*\"([^\"]*)\"\s*(.*)$"
 )
+_VAL = re.compile(r"^VAL_\s+(\d+)\s+(\w+)\s+(.*?)\s*;\s*$")
+_VAL_ENTRY = re.compile(r'(-?\d+)\s+"([^"]*)"')
 _EXTENDED_FLAG = 0x80000000
 
 
@@ -45,6 +47,8 @@ class Message:
 @dataclass(frozen=True)
 class Database:
     messages: tuple[Message, ...]
+    # VAL_ tables: (CAN id, signal name) -> {raw value: label}
+    value_tables: dict[tuple[int, str], dict[int, str]] = field(default_factory=dict)
 
     def by_id(self, can_id: int) -> Message:
         for m in self.messages:
@@ -60,13 +64,14 @@ class Database:
 
 
 def parse_dbc(text: str) -> Database:
-    """Parse BO_/SG_ lines; every other DBC keyword is ignored.
+    """Parse BO_, SG_ and VAL_ lines; every other DBC keyword is ignored.
 
     Extended-ID messages have bit 31 set in the DBC; it is stripped, so IDs are
     the plain 11- or 29-bit values. Multiplexed signals are rejected rather
     than decoded wrongly.
     """
     messages: list[Message] = []
+    value_tables: dict[tuple[int, str], dict[int, str]] = {}
     current: dict | None = None
 
     def close() -> None:
@@ -81,6 +86,18 @@ def parse_dbc(text: str) -> Database:
             current = {"id": int(m[1]) & ~_EXTENDED_FLAG, "name": m[2], "dlc": int(m[3]),
                        "sender": m[4], "signals": []}
             continue
+        v = _VAL.match(line)
+        if v:
+            entries = _VAL_ENTRY.findall(v[3])
+            if not entries:
+                raise ValueError(f"empty value table: {line!r}")
+            table = {int(raw): label for raw, label in entries}
+            if len(table) != len(entries):
+                raise ValueError(f"duplicate raw value in value table: {line!r}")
+            value_tables[(int(v[1]) & ~_EXTENDED_FLAG, v[2])] = table
+            continue
+        if line.startswith("VAL_ "):
+            raise ValueError(f"unparseable value table: {line!r}")
         s = _SG.match(line)
         if s:
             if current is None:
@@ -97,7 +114,7 @@ def parse_dbc(text: str) -> Database:
         elif line.strip().startswith("SG_"):
             raise ValueError(f"unparseable signal line: {line!r}")
     close()
-    return Database(tuple(messages))
+    return Database(tuple(messages), value_tables)
 
 
 def load_dbc(path: str) -> Database:

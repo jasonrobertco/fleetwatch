@@ -13,6 +13,25 @@
 
 namespace sil::dbc {
 
+/// Value table of HARNESS_EVENT.EventCode.
+enum class HarnessEventEventCode : std::uint8_t {
+  ScenarioStart = 1,
+  ScenarioEnd = 2,
+  SensorStuckStart = 16,
+  SensorStuckEnd = 17,
+  BusOffStart = 18,
+  BusOffEnd = 19,
+  FrameLossStart = 20,
+  FrameLossEnd = 21,
+  LatencySpikeStart = 22,
+  LatencySpikeEnd = 23,
+  ClockFaultStart = 24,
+  ClockInitialOffset = 25,
+  TrueClockOffset = 32,
+  SyncEstimate = 33,
+  TrueClockOffsetAtEstimate = 34,
+};
+
 /// PLANT_SENSOR, sent by PLANT.
 struct PlantSensor {
   static constexpr std::uint32_t kId = 0x080;

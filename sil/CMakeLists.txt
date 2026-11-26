@@ -34,7 +34,10 @@ add_library(sil_core STATIC
   src/ecu.cpp
   src/isotp.cpp
   src/uds_server.cpp
-  src/tester.cpp)
+  src/tester.cpp
+  src/ini.cpp
+  src/scenario.cpp
+  src/simulation.cpp)
 
 # SocketCAN exists only on Linux; elsewhere the class is simply not built.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -43,6 +46,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 target_include_directories(sil_core PUBLIC include)
 target_link_libraries(sil_core PRIVATE sil_warnings)
+
+add_executable(sil_run tools/sil_run.cpp)
+target_link_libraries(sil_run PRIVATE sil_core sil_warnings)
 
 enable_testing()
 include(GoogleTest)
@@ -58,7 +64,28 @@ add_executable(sil_tests
   tests/plant_test.cpp
   tests/ecu_test.cpp
   tests/isotp_test.cpp
-  tests/diag_test.cpp)
-target_compile_definitions(sil_tests PRIVATE SIL_TESTDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/testdata")
+  tests/diag_test.cpp
+  tests/scenario_test.cpp
+  tests/simulation_test.cpp)
+target_compile_definitions(sil_tests PRIVATE
+  SIL_TESTDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/testdata"
+  SIL_SCENARIO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenarios")
 target_link_libraries(sil_tests PRIVATE sil_core sil_warnings GTest::gtest_main)
 gtest_discover_tests(sil_tests DISCOVERY_TIMEOUT 60)
+
+add_test(NAME determinism_two_runs
+  COMMAND ${CMAKE_COMMAND}
+    -DSIL_RUN=$<TARGET_FILE:sil_run>
+    -DSCENARIO_DIR=${CMAKE_CURRENT_SOURCE_DIR}/scenarios
+    -DWORKDIR=${CMAKE_CURRENT_BINARY_DIR}/determinism
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/determinism.cmake)
+set_tests_properties(determinism_two_runs PROPERTIES TIMEOUT 300)
+
+# A short real-time run: only checks that it completes and writes its outputs.
+add_test(NAME realtime_smoke
+  COMMAND ${CMAKE_COMMAND}
+    -DSIL_RUN=$<TARGET_FILE:sil_run>
+    -DSCENARIO=${CMAKE_CURRENT_SOURCE_DIR}/scenarios/nominal.ini
+    -DWORKDIR=${CMAKE_CURRENT_BINARY_DIR}/realtime
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/realtime_smoke.cmake)
+set_tests_properties(realtime_smoke PROPERTIES TIMEOUT 60)

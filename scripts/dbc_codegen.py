@@ -13,6 +13,9 @@ Conventions baked into the generated code (see sil/include/sil/dbc_codec.hpp):
 - Packing saturates: a value outside the raw range of the signal's bit width
   is clamped to the nearest representable raw value. NaN packs as raw 0.
   The DBC [min|max] is documentation; it is not enforced.
+- A VAL_ table becomes `enum class <Message><Signal>` (CamelCase message name, signal
+  name as written) with the table's labels as enumerators; the labels must be valid,
+  unique C++ identifiers.
 - Rounding is to nearest, ties away from zero.
 """
 from __future__ import annotations
@@ -132,6 +135,31 @@ def message_struct(m: Message) -> str:
     return "\n".join(out)
 
 
+def enum_decls(db: Database) -> list[str]:
+    out = []
+    for (can_id, sig_name), table in sorted(db.value_tables.items()):
+        msg = db.by_id(can_id)
+        sig = next((s for s in msg.signals if s.name == sig_name), None)
+        if sig is None:
+            raise ValueError(f"VAL_ for unknown signal {msg.name}.{sig_name}")
+        labels = list(table.values())
+        if len(set(labels)) != len(labels):
+            raise ValueError(f"{msg.name}.{sig_name}: duplicate value label")
+        for label in labels:
+            if not re.fullmatch(r"[A-Za-z_]\w*", label):
+                raise ValueError(f"{msg.name}.{sig_name}: label {label!r} is not a C++ identifier")
+        for raw in table:
+            lo, hi = (-(1 << (sig.length - 1)), (1 << (sig.length - 1)) - 1) if sig.signed \
+                else (0, (1 << sig.length) - 1)
+            if not lo <= raw <= hi:
+                raise ValueError(f"{msg.name}.{sig_name}: value {raw} does not fit the signal")
+        base = next(f"std::{'' if sig.signed else 'u'}int{w}_t" for w in (8, 16, 32, 64) if w >= sig.length)
+        out += [f"/// Value table of {msg.name}.{sig_name}.", f"enum class {camel(msg.name)}{sig_name} : {base} {{"]
+        out += [f"  {label} = {raw}," for raw, label in sorted(table.items())]
+        out += ["};", ""]
+    return out
+
+
 def generate(db: Database) -> str:
     validate(db)
     parts = [
@@ -151,6 +179,7 @@ def generate(db: Database) -> str:
         "namespace sil::dbc {",
         "",
     ]
+    parts += enum_decls(db)
     parts += [message_struct(m) for m in db.messages]
     rows = ",\n".join(
         f"    MessageInfo{{{cpp_string(m.name)}, {camel(m.name)}::kId, {camel(m.name)}::kDlc, "

@@ -81,3 +81,28 @@ def test_codegen_rejects_overlapping_signals():
 def test_generated_header_is_not_stale():
     expected = codegen.generate(parse_dbc(DBC.read_text()))
     assert codegen.HEADER.read_text() == expected, "run: python scripts/dbc_codegen.py"
+
+
+def test_value_table_is_parsed_and_becomes_an_enum(db):
+    table = db.value_tables[(0x7F0, "EventCode")]
+    assert table[16] == "SensorStuckStart" and table[1] == "ScenarioStart"
+    assert len(set(table.values())) == len(table)
+    header = codegen.HEADER.read_text()
+    assert "enum class HarnessEventEventCode : std::uint8_t {" in header
+    assert "  SensorStuckStart = 16," in header
+
+
+def test_value_table_parsing_and_codegen_rejections():
+    text = 'BO_ 1 A: 8 X\n SG_ S : 0|8@1+ (1,0) [0|0] "" Y\n'
+    d = parse_dbc(text + 'VAL_ 1 S 0 "Off" 1 "On" 255 "Not Available" ;\n')
+    assert d.value_tables[(1, "S")] == {0: "Off", 1: "On", 255: "Not Available"}
+    with pytest.raises(ValueError, match="duplicate"):
+        parse_dbc(text + 'VAL_ 1 S 1 "A" 1 "B" ;\n')
+    with pytest.raises(ValueError):
+        parse_dbc(text + "VAL_ 1 S 1 A ;\n")
+    with pytest.raises(ValueError, match="identifier"):
+        codegen.generate(parse_dbc(text + 'VAL_ 1 S 0 "Not Available" ;\n'))
+    with pytest.raises(ValueError, match="does not fit"):
+        codegen.generate(parse_dbc(text + 'VAL_ 1 S 256 "Big" ;\n'))
+    with pytest.raises(ValueError, match="unknown signal"):
+        codegen.generate(parse_dbc(text + 'VAL_ 1 Nope 0 "Zero" ;\n'))

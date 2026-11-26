@@ -31,3 +31,7 @@ jobs:
       - run: cmake -S sil --preset ${{ matrix.preset }}
       - run: cmake --build sil/build-${{ matrix.preset }}
       - run: ctest --test-dir sil/build-${{ matrix.preset }} --output-on-failure
+      - name: Cross-check a run with the Python decoders
+        run: |
+          sil/build-${{ matrix.preset }}/sil_run --scenario sil/scenarios/sensor_stuck.ini --mode deterministic --duration 40 --out sil-out
+          python3 scripts/sil_log_summary.py sil-out/sensor_stuck.candump.log --strict

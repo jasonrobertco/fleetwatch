@@ -735,7 +735,7 @@ select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var
       "dataclass(frozen=True)"
      ],
      "doc": "",
-     "line": 22,
+     "line": 24,
      "fields": [
       {
        "name": "name",
@@ -792,7 +792,7 @@ select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var
       "dataclass(frozen=True)"
      ],
      "doc": "",
-     "line": 37,
+     "line": 39,
      "fields": [
       {
        "name": "can_id",
@@ -825,11 +825,15 @@ select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var
       "dataclass(frozen=True)"
      ],
      "doc": "",
-     "line": 46,
+     "line": 48,
      "fields": [
       {
        "name": "messages",
        "type": "tuple[Message, ...]"
+      },
+      {
+       "name": "value_tables",
+       "type": "dict[tuple[int, str], dict[int, str]]"
       }
      ],
      "methods": [
@@ -837,14 +841,14 @@ select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var
        "name": "by_id",
        "signature": "(self, can_id: int) -> Message",
        "doc": "",
-       "line": 49,
+       "line": 53,
        "property": false
       },
       {
        "name": "by_name",
        "signature": "(self, name: str) -> Message",
        "doc": "",
-       "line": 55,
+       "line": 59,
        "property": false
       }
      ]
@@ -853,22 +857,22 @@ select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var
      "name": "parse_dbc",
      "kind": "function",
      "signature": "(text: str) -> Database",
-     "doc": "Parse BO_/SG_ lines; every other DBC keyword is ignored.",
-     "line": 62
+     "doc": "Parse BO_, SG_ and VAL_ lines; every other DBC keyword is ignored.",
+     "line": 66
     },
     {
      "name": "load_dbc",
      "kind": "function",
      "signature": "(path: str) -> Database",
      "doc": "",
-     "line": 103
+     "line": 120
     },
     {
      "name": "decode_message",
      "kind": "function",
      "signature": "(db: Database, can_id: int, data: bytes) -> dict[str, float]",
      "doc": "Decode every signal of a message into physical values.",
-     "line": 108
+     "line": 125
     }
    ],
    "constants": [
@@ -883,9 +887,19 @@ select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var
      "line": 13
     },
     {
+     "name": "_VAL",
+     "value": "re.compile('^VAL_\\\\s+(\\\\d+)\\\\s+(\\\\w+)\\\\s+(.*?)\\\\s*;\\\\s*$')",
+     "line": 18
+    },
+    {
+     "name": "_VAL_ENTRY",
+     "value": "re.compile('(-?\\\\d+)\\\\s+\"([^\"]*)\"')",
+     "line": 19
+    },
+    {
      "name": "_EXTENDED_FLAG",
      "value": "2147483648",
-     "line": 18
+     "line": 20
     }
    ],
    "design": [
@@ -897,7 +911,7 @@ select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var
    "tests": [
     "test_dbc.py"
    ],
-   "lines": 127
+   "lines": 144
   },
   "decode": {
    "file": "fleetwatch/decode.py",

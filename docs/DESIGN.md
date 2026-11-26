@@ -365,7 +365,7 @@ CAN frame ─► CRC check ─► decode_can_signal ─► BusMonitor / FaultCon
 
 **Problem.** The C++ simulator packs CAN frames and the Python checker decodes them. If each side hand-writes bit positions, they will drift apart, and the failure looks like a sensor bug rather than a tooling bug.
 
-**Approach.** One file, `sil/messages.dbc`, describes every signal. `parse_dbc` reads only the `BO_` and `SG_` lines. `decode_message` then calls the existing `decode_can_signal` for each signal, so there is still exactly one Python implementation of Intel and Motorola bit extraction. The code generator imports the same parser and writes `sil/include/sil/generated/messages.hpp`: constexpr IDs and `pack`/`unpack` per message. A table of golden vectors (`sil/testdata/dbc_golden.txt`, bytes produced by a separate bit-string packer) is read by both sides: the C++ test packs the values and compares bytes, the Python test decodes the bytes and compares values. A test regenerates the header in memory and fails if the committed copy differs.
+**Approach.** One file, `sil/messages.dbc`, describes every signal. `parse_dbc` reads the `BO_`, `SG_` and `VAL_` lines. `decode_message` then calls the existing `decode_can_signal` for each signal, so there is still exactly one Python implementation of Intel and Motorola bit extraction. The code generator imports the same parser and writes `sil/include/sil/generated/messages.hpp`: constexpr IDs and `pack`/`unpack` per message. A table of golden vectors (`sil/testdata/dbc_golden.txt`, bytes produced by a separate bit-string packer) is read by both sides: the C++ test packs the values and compares bytes, the Python test decodes the bytes and compares values. A `VAL_` value table becomes an `enum class` (the harness event codes are one), with labels that must be valid, unique identifiers that fit the signal. A test regenerates the header in memory and fails if the committed copy differs.
 
 **Edge cases.**
 - Out of range on pack: saturate to the raw range of the bit width, NaN packs as raw 0, ties round away from zero. The DBC `[min|max]` is documentation and is not enforced, so a sensor glitch shows up as a pinned value rather than wrapping silently.
@@ -374,7 +374,7 @@ CAN frame ─► CRC check ─► decode_can_signal ─► BusMonitor / FaultCon
 - Multiplexed signals and extended-ID flags are not modelled; the parser rejects the former and strips bit 31 for the latter.
 - UDS (0x7E0/0x7E8) is an ISO-TP byte stream, not a set of signals, so it is not in the DBC.
 
-**At scale.** Real programs have many DBCs, one per bus and per vehicle variant, with version control on the file and a build step that fails when the generated code is stale (as the test does here). Production DBC tools also handle multiplexing, value tables and attributes; this parser reads the minimum the harness needs.
+**At scale.** Real programs have many DBCs, one per bus and per vehicle variant, with version control on the file and a build step that fails when the generated code is stale (as the test does here). Production DBC tools also handle multiplexing and attributes; this parser reads the minimum the harness needs (messages, signals, value tables).
 
 **In one line.** "Describe each signal once, generate the encoder, reuse the decoder, and let a shared table of bytes prove both sides agree."
 

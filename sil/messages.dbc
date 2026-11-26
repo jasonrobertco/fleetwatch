@@ -42,4 +42,7 @@ CM_ BO_ 1952 "Two-way time exchange. SYNC carries master send time t1. The slave
 CM_ BO_ 1953 "Slave send time t3 in the slave clock. The master notes its receive time t4.";
 CM_ BO_ 1954 "Master receive time t4 of DELAY_REQ. The slave computes offset = ((t2 - t1) - (t4 - t3)) / 2.";
 CM_ BO_ 2032 "Harness-only ground truth: fault injected or cleared, true clock offset in ns. Event codes are defined by the harness.";
+CM_ SG_ 2032 EventArg "Meaning depends on EventCode: SensorStuckStart/End 0; BusOffStart/End the index of the node; FrameLossStart the drop probability in parts per million; LatencySpikeStart the extra task cost in microseconds; ClockFaultStart the drift in ppb; ClockInitialOffset the offset in ns; TrueClockOffset, TrueClockOffsetAtEstimate and SyncEstimate are ECU clock minus true time in ns.";
 CM_ "UDS diagnostics use 0x7E0 (request) and 0x7E8 (response) carrying ISO-TP segments. They are byte streams, not signal messages, so they are deliberately not in this file.";
+
+VAL_ 2032 EventCode 1 "ScenarioStart" 2 "ScenarioEnd" 16 "SensorStuckStart" 17 "SensorStuckEnd" 18 "BusOffStart" 19 "BusOffEnd" 20 "FrameLossStart" 21 "FrameLossEnd" 22 "LatencySpikeStart" 23 "LatencySpikeEnd" 24 "ClockFaultStart" 25 "ClockInitialOffset" 32 "TrueClockOffset" 33 "SyncEstimate" 34 "TrueClockOffsetAtEstimate" ;

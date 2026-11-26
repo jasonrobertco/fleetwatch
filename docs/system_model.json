@@ -2169,7 +2169,300 @@
    "narrow_order": []
   }
  },
- "faults": [],
+ "faults": [
+  {
+   "id": "sensor_stuck",
+   "name": "Sensor stuck",
+   "summary": "A sensor freezes at a plausible value. The ECU can notice; the fleet cannot.",
+   "steps": [
+    {
+     "level": "l3",
+     "target": "monitors",
+     "text": "A fault monitor (the stuck check) sees the value stop changing. Planned in the SIL harness; not implemented yet."
+    },
+    {
+     "level": "l3",
+     "target": "dtc",
+     "text": "The monitor fails, and the DTC manager raises the code's status bits. Planned in the SIL harness."
+    },
+    {
+     "level": "l4-uds",
+     "target": "u_ff",
+     "text": "A tester reads it: UDS 0x19 02 FF, answered over ISO-TP.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.segment"
+      }
+     ]
+    },
+    {
+     "level": "l4-uds",
+     "target": "u_dtc",
+     "text": "diagnostics.decode_dtc_status turns the status byte into flags on the tester.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "diagnostics.decode_dtc_status"
+      }
+     ]
+    },
+    {
+     "level": "l1",
+     "target": "limits",
+     "text": "GAP: the fleet limits stage only compares values with thresholds, so a stuck value that is still in range is not seen.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "limits.detect_violations"
+      }
+     ],
+     "gap": true
+    }
+   ]
+  },
+  {
+   "id": "packet_loss",
+   "name": "Packet loss",
+   "summary": "The link drops packets. Detected on the ground from sequence numbers.",
+   "steps": [
+    {
+     "level": "l0",
+     "target": "uplink",
+     "text": "The radio link drops packets (the simulator's loss knob).",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "sim.simulate_fleet"
+      }
+     ]
+    },
+    {
+     "level": "l1",
+     "target": "gaps",
+     "text": "ordering.find_sequence_gaps sees the sequence number jump.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "ordering.find_sequence_gaps"
+      }
+     ]
+    },
+    {
+     "level": "l1",
+     "target": "events",
+     "text": "It becomes Event 'packet_loss', severity 1, in run_pipeline.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "pipeline.run_pipeline"
+      }
+     ]
+    },
+    {
+     "level": "l1",
+     "target": "summarize",
+     "text": "aggregate.summarize_events counts it per code and per unit; it shows in the report.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "aggregate.summarize_events"
+      }
+     ]
+    },
+    {
+     "level": "l2",
+     "target": "bus",
+     "text": "GAP: on the vehicle a dropped CAN frame shows up only as a BusMonitor timeout for periodic IDs, and nothing turns that into an Event.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.BusMonitor.check"
+      }
+     ],
+     "gap": true
+    }
+   ]
+  },
+  {
+   "id": "silent",
+   "name": "Unit goes silent",
+   "summary": "A unit stops reporting. Detected from the gap in timestamps.",
+   "steps": [
+    {
+     "level": "l0",
+     "target": "fleet",
+     "text": "A unit stops sending (the simulator's silent unit).",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "sim.simulate_fleet"
+      }
+     ]
+    },
+    {
+     "level": "l1",
+     "target": "limits",
+     "text": "reliability.find_silences finds the quiet interval after the fact; reliability.find_stale_sources does the same live but is not called by the pipeline.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "reliability.find_silences"
+      },
+      {
+       "lang": "py",
+       "ref": "reliability.find_stale_sources"
+      }
+     ]
+    },
+    {
+     "level": "l1",
+     "target": "events",
+     "text": "It becomes Event 'silent', severity 2.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "pipeline.run_pipeline"
+      }
+     ]
+    },
+    {
+     "level": "l1",
+     "target": "summarize",
+     "text": "It appears in the summary, and reliability_stats and fleet_mtbf turn it into availability, MTTR and MTBF.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "aggregate.summarize_events"
+      },
+      {
+       "lang": "py",
+       "ref": "reliability.reliability_stats"
+      },
+      {
+       "lang": "py",
+       "ref": "reliability.fleet_mtbf"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "bus_off",
+   "name": "Bus-off",
+   "summary": "A CAN node shuts itself off after too many send errors. Detected on the vehicle only.",
+   "steps": [
+    {
+     "level": "l2",
+     "target": "bus",
+     "text": "A node's transmissions keep failing on the powertrain bus."
+    },
+    {
+     "level": "l4-fault",
+     "target": "f_busoff",
+     "text": "can_bus.FaultConfinement: TEC passes 255 and the node goes bus-off.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.FaultConfinement"
+      }
+     ]
+    },
+    {
+     "level": "l2",
+     "target": "bus",
+     "text": "The node's IDs stop arriving, so can_bus.BusMonitor.check reports them silent.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "can_bus.BusMonitor.check"
+      }
+     ]
+    },
+    {
+     "level": "l2",
+     "target": "telematics",
+     "text": "GAP: nothing reaches the fleet pipeline. The telematics bridge is concept only.",
+     "gap": true
+    }
+   ]
+  },
+  {
+   "id": "replay",
+   "name": "Replay attack",
+   "summary": "An attacker re-sends a captured valid frame. SecOC rejects it on the vehicle.",
+   "steps": [
+    {
+     "level": "l2",
+     "target": "e_secoc",
+     "text": "An attacker re-sends a captured sender-to-gateway message."
+    },
+    {
+     "level": "l4-secoc",
+     "target": "s_replay_v",
+     "text": "secoc.SecOcReceiver.verify rejects it as REPLAY.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "secoc.SecOcReceiver.verify"
+      }
+     ]
+    },
+    {
+     "level": "l2",
+     "target": "telematics",
+     "text": "GAP: the rejection is not reported to the fleet. The telematics bridge is concept only.",
+     "gap": true
+    }
+   ]
+  },
+  {
+   "id": "dtc_confirmed",
+   "name": "DTC confirmed",
+   "summary": "A fault repeats until the ECU confirms it. A tester can read it; the fleet cannot.",
+   "steps": [
+    {
+     "level": "l3",
+     "target": "dtc",
+     "text": "The DTC manager sets bit 3, confirmedDTC. Planned in the SIL harness.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "diagnostics.decode_dtc_status"
+      }
+     ]
+    },
+    {
+     "level": "l4-uds",
+     "target": "u_ff",
+     "text": "A tester reads it: UDS 0x19 02 FF over ISO-TP.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "isotp.segment"
+      }
+     ]
+    },
+    {
+     "level": "l4-uds",
+     "target": "u_dtc",
+     "text": "diagnostics.decode_dtc_status shows confirmed = True for that code.",
+     "impl": [
+      {
+       "lang": "py",
+       "ref": "diagnostics.decode_dtc_status"
+      }
+     ]
+    },
+    {
+     "level": "l1",
+     "target": "decode",
+     "text": "GAP: DTCs are not ingested by the fleet pipeline; decode only reads CCSDS packets.",
+     "gap": true
+    }
+   ]
+  }
+ ],
  "module_levels": {
   "l0": [
    "__main__",

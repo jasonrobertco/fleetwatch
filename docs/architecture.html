@@ -3243,7 +3243,9 @@ ol.path .lv { font-family: var(--mono); font-size: 11.5px; color: var(--muted); 
  "system_model": {
   "grid": 20,
   "level_order": [
-   "l0"
+   "l0",
+   "l1",
+   "l1-walk"
   ],
   "levels": {
    "l0": {
@@ -3321,7 +3323,8 @@ ol.path .lv { font-family: var(--mono); font-size: 11.5px; color: var(--muted); 
         "lang": "py",
         "ref": "pipeline.run_pipeline"
        }
-      ]
+      ],
+      "child": "l1"
      },
      {
       "id": "storage",
@@ -3556,6 +3559,582 @@ ol.path .lv { font-family: var(--mono); font-size: 11.5px; color: var(--muted); 
      "cli",
      "people"
     ]
+   },
+   "l1": {
+    "id": "l1",
+    "type": "diagram",
+    "crumb": "Fleet pipeline",
+    "title": "Level 1: the fleet pipeline",
+    "intro": "What run_pipeline does to the byte stream, one stage at a time, with the type each arrow carries. The three detectors (seq gaps, limits, silences) actually read the same ordered readings in parallel; they are drawn in a row to keep the picture readable. The counts come from one real, seeded run.",
+    "parent": {
+     "level": "l0",
+     "box": "ground"
+    },
+    "canvas": {
+     "w": 52,
+     "h": 31
+    },
+    "notes": [
+     {
+      "x": 2,
+      "y": 2,
+      "text": "Measured: simulate_fleet(units={fleet_run.args.units}, duration_s={fleet_run.args.duration_s}, seed={fleet_run.args.seed}) then run_pipeline"
+     }
+    ],
+    "boxes": [
+     {
+      "id": "src",
+      "name": "Byte stream",
+      "x": 2,
+      "y": 4,
+      "w": 8,
+      "h": 5,
+      "kind": "real",
+      "sub": [
+       "from the uplink"
+      ],
+      "stat": [
+       "{fleet_run.stream_bytes} bytes"
+      ],
+      "sim": true,
+      "what": "The raw bytes that came off the link, as simulate_fleet produced them.",
+      "can_go_wrong": "Packets split across reads: a read can end in the middle of a packet.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "sim.simulate_fleet"
+       }
+      ]
+     },
+     {
+      "id": "decode",
+      "name": "Decode",
+      "x": 14,
+      "y": 4,
+      "w": 8,
+      "h": 5,
+      "kind": "real",
+      "sub": [
+       "bytes\u2192CcsdsPacket",
+       "\u2192 Reading"
+      ],
+      "stat": [
+       "{fleet_run.packets} packets"
+      ],
+      "what": "Cuts the stream into CCSDS packets, then turns each payload into a Reading with its temperature and current.",
+      "can_go_wrong": "A truncated packet raises instead of returning garbage; a partial tail is returned so the next read can finish it. Idle-fill packets (APID 2047) are skipped.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "decode.split_packets"
+       },
+       {
+        "lang": "py",
+        "ref": "decode.decode_ccsds_packet"
+       },
+       {
+        "lang": "py",
+        "ref": "pipeline.to_reading"
+       }
+      ]
+     },
+     {
+      "id": "dedupe",
+      "name": "Dedupe",
+      "x": 26,
+      "y": 4,
+      "w": 8,
+      "h": 5,
+      "kind": "real",
+      "sub": [
+       "drops repeats"
+      ],
+      "stat": [
+       "{fleet_run.duplicates} dropped"
+      ],
+      "what": "Drops a reading seen twice (same unit and sequence number), which happens when the link repeats a packet.",
+      "can_go_wrong": "Duplicate delivery. Detected and counted by ordering.dedupe.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "ordering.dedupe"
+       }
+      ]
+     },
+     {
+      "id": "reorder",
+      "name": "Reorder",
+      "x": 38,
+      "y": 4,
+      "w": 8,
+      "h": 5,
+      "kind": "real",
+      "sub": [
+       "restores order"
+      ],
+      "stat": [
+       "{fleet_run.late_dropped} too late"
+      ],
+      "what": "Puts readings back in time order inside a bounded window and drops any that arrive later than the window allows.",
+      "can_go_wrong": "A reading arrives after the window closed. Counted as too late by ordering.reorder.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "ordering.reorder"
+       }
+      ]
+     },
+     {
+      "id": "gaps",
+      "name": "Seq gaps",
+      "x": 2,
+      "y": 14,
+      "w": 8,
+      "h": 5,
+      "kind": "real",
+      "sub": [
+       "finds missing seq"
+      ],
+      "stat": [
+       "{fleet_run.lost} packets lost"
+      ],
+      "what": "Looks at each unit's sequence numbers and finds the ones that never arrived.",
+      "can_go_wrong": "Packets lost on the link. Detected by ordering.find_sequence_gaps and reported as packet_loss events.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "ordering.find_sequence_gaps"
+       }
+      ]
+     },
+     {
+      "id": "limits",
+      "name": "Limits / silences",
+      "x": 14,
+      "y": 14,
+      "w": 8,
+      "h": 5,
+      "kind": "real",
+      "sub": [
+       "thresholds, silence"
+      ],
+      "stat": [
+       "violations {fleet_run.violations}",
+       "silences {fleet_run.silences}"
+      ],
+      "what": "Compares each reading with its yellow and red thresholds, and finds units that stopped reporting for longer than the timeout.",
+      "can_go_wrong": "A unit runs out of limits (limits.detect_violations) or goes silent (reliability.find_silences). A value that is stuck but still in range is not detected.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "limits.detect_violations"
+       },
+       {
+        "lang": "py",
+        "ref": "reliability.find_silences"
+       },
+       {
+        "lang": "py",
+        "ref": "reliability.reliability_stats"
+       }
+      ]
+     },
+     {
+      "id": "events",
+      "name": "Events",
+      "x": 26,
+      "y": 14,
+      "w": 8,
+      "h": 5,
+      "kind": "real",
+      "sub": [
+       "one common shape"
+      ],
+      "stat": [
+       "@codes"
+      ],
+      "what": "Gives every finding the same shape: unit, time, code, severity.",
+      "can_go_wrong": "Nothing is detected here; it only reshapes findings from the stages before it.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "pipeline.run_pipeline"
+       }
+      ]
+     },
+     {
+      "id": "summarize",
+      "name": "Summarize",
+      "x": 38,
+      "y": 14,
+      "w": 8,
+      "h": 5,
+      "kind": "real",
+      "sub": [
+       "group and count"
+      ],
+      "stat": [
+       "{fleet_run.events_total} events in"
+      ],
+      "what": "Groups events by code or by unit and counts them: how many, how many units, how bad.",
+      "can_go_wrong": "A rare severe event hides in a large count. Summaries keep the worst severity and the first and last time to show it.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "aggregate.summarize_events"
+       }
+      ]
+     },
+     {
+      "id": "report",
+      "name": "Report",
+      "x": 14,
+      "y": 24,
+      "w": 8,
+      "h": 5,
+      "kind": "real",
+      "sub": [
+       "format_report"
+      ],
+      "what": "The text the CLI prints: counts, events by code, worst units, fleet MTBF.",
+      "can_go_wrong": "Wrong or missing numbers would be a formatting bug; only unit tests guard it.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "pipeline.format_report"
+       }
+      ]
+     },
+     {
+      "id": "sqlite",
+      "name": "SQLite",
+      "x": 26,
+      "y": 24,
+      "w": 8,
+      "h": 5,
+      "kind": "real",
+      "sub": [
+       "file or :memory:"
+      ],
+      "what": "The database file (or in-memory database) that holds the rows.",
+      "can_go_wrong": "The same run loaded twice; see store.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "store.connect"
+       }
+      ]
+     },
+     {
+      "id": "store",
+      "name": "Store",
+      "x": 38,
+      "y": 24,
+      "w": 8,
+      "h": 5,
+      "kind": "real",
+      "sub": [
+       "idempotent load"
+      ],
+      "stat": [
+       "{fleet_run.inserted} rows inserted"
+      ],
+      "what": "Loads the cleaned readings, one row per unit, channel and timestamp, once per run. Safe to retry.",
+      "can_go_wrong": "A crash half-way through, or a repeat upload. ingest_run resumes or skips; the same run id with different data raises RunConflictError.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "store.ingest_run"
+       },
+       {
+        "lang": "py",
+        "ref": "store.fingerprint"
+       }
+      ]
+     }
+    ],
+    "edges": [
+     {
+      "id": "e_src_decode",
+      "from": "src",
+      "to": "decode",
+      "label": "bytes",
+      "route": [
+       [
+        10,
+        6.5
+       ],
+       [
+        14,
+        6.5
+       ]
+      ],
+      "kind": "real",
+      "what": "The unparsed byte stream.",
+      "can_go_wrong": "See decode.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "decode.split_packets"
+       }
+      ]
+     },
+     {
+      "id": "e_decode_dedupe",
+      "from": "decode",
+      "to": "dedupe",
+      "label": "Reading",
+      "route": [
+       [
+        22,
+        6.5
+       ],
+       [
+        26,
+        6.5
+       ]
+      ],
+      "kind": "real",
+      "what": "One Reading per packet: unit, sequence number, timestamp, temperature, current.",
+      "can_go_wrong": "See decode.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "pipeline.to_reading"
+       }
+      ]
+     },
+     {
+      "id": "e_dedupe_reorder",
+      "from": "dedupe",
+      "to": "reorder",
+      "label": "Reading",
+      "route": [
+       [
+        34,
+        6.5
+       ],
+       [
+        38,
+        6.5
+       ]
+      ],
+      "kind": "real",
+      "what": "Readings with repeats removed.",
+      "can_go_wrong": "See dedupe.",
+      "impl": []
+     },
+     {
+      "id": "e_reorder_gaps",
+      "from": "reorder",
+      "to": "gaps",
+      "label": "Reading",
+      "route": [
+       [
+        42,
+        9
+       ],
+       [
+        42,
+        12
+       ],
+       [
+        6,
+        12
+       ],
+       [
+        6,
+        14
+       ]
+      ],
+      "kind": "real",
+      "what": "Time-ordered readings. The three detectors each read this stream.",
+      "can_go_wrong": "See reorder.",
+      "impl": []
+     },
+     {
+      "id": "e_reorder_store",
+      "from": "reorder",
+      "to": "store",
+      "label": "Reading",
+      "route": [
+       [
+        46,
+        6.5
+       ],
+       [
+        48,
+        6.5
+       ],
+       [
+        48,
+        26.5
+       ],
+       [
+        46,
+        26.5
+       ]
+      ],
+      "kind": "real",
+      "what": "The same ordered readings go to the database.",
+      "can_go_wrong": "See store.",
+      "impl": [],
+      "label_side": "right"
+     },
+     {
+      "id": "e_gaps_limits",
+      "from": "gaps",
+      "to": "limits",
+      "label": "Reading",
+      "route": [
+       [
+        10,
+        16.5
+       ],
+       [
+        14,
+        16.5
+       ]
+      ],
+      "kind": "real",
+      "what": "Drawn in series; in the code both read the same ordered readings.",
+      "can_go_wrong": "See the stage boxes.",
+      "impl": []
+     },
+     {
+      "id": "e_limits_events",
+      "from": "limits",
+      "to": "events",
+      "label": "Violation",
+      "route": [
+       [
+        22,
+        16.5
+       ],
+       [
+        26,
+        16.5
+       ]
+      ],
+      "kind": "real",
+      "what": "Violations (threshold crossings). Silences and sequence gaps also become events here.",
+      "can_go_wrong": "See the stage boxes.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "limits.detect_violations"
+       }
+      ]
+     },
+     {
+      "id": "e_events_summarize",
+      "from": "events",
+      "to": "summarize",
+      "label": "Event",
+      "route": [
+       [
+        34,
+        16.5
+       ],
+       [
+        38,
+        16.5
+       ]
+      ],
+      "kind": "real",
+      "what": "Events: unit, time, code, severity.",
+      "can_go_wrong": "See summarize.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "aggregate.summarize_events"
+       }
+      ]
+     },
+     {
+      "id": "e_summarize_report",
+      "from": "summarize",
+      "to": "report",
+      "label": "EventSummary",
+      "route": [
+       [
+        42,
+        19
+       ],
+       [
+        42,
+        22
+       ],
+       [
+        18,
+        22
+       ],
+       [
+        18,
+        24
+       ]
+      ],
+      "kind": "real",
+      "what": "Counts per event code and per unit.",
+      "can_go_wrong": "See summarize.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "aggregate.summarize_events"
+       }
+      ]
+     },
+     {
+      "id": "e_store_sqlite",
+      "from": "store",
+      "to": "sqlite",
+      "label": "DB row",
+      "route": [
+       [
+        38,
+        26.5
+       ],
+       [
+        34,
+        26.5
+       ]
+      ],
+      "kind": "real",
+      "what": "One row per source, channel and timestamp.",
+      "can_go_wrong": "See store.",
+      "impl": [
+       {
+        "lang": "py",
+        "ref": "store.ingest_run"
+       }
+      ]
+     }
+    ],
+    "narrow_order": [
+     "src",
+     "decode",
+     "dedupe",
+     "reorder",
+     "gaps",
+     "limits",
+     "events",
+     "summarize",
+     "report",
+     "store",
+     "sqlite"
+    ]
+   },
+   "l1-walk": {
+    "id": "l1-walk",
+    "type": "walk",
+    "crumb": "Follow one packet",
+    "title": "Follow one packet",
+    "intro": "",
+    "parent": {
+     "level": "l1",
+     "box": null
+    },
+    "narrow_order": []
    }
   },
   "faults": [],
